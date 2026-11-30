@@ -380,13 +380,27 @@ export class StorageService {
 
   // Workflow: Approve / Return / Reopen
   static async updateLogStatus(
-    logId: string,
+    logIdOrLog: string | DailyLog,
     action: 'submit' | 'approve' | 'return' | 'reopen',
     actor: User,
     remarks?: string,
     reason?: string
   ): Promise<DailyLog> {
-    const log = await this.getDailyLog(logId);
+    let log: DailyLog | null = null;
+    let logId: string;
+
+    if (typeof logIdOrLog === 'object' && logIdOrLog !== null) {
+      log = { ...logIdOrLog };
+      logId = log.id;
+    } else {
+      logId = logIdOrLog;
+      log = await this.getDailyLog(logId);
+      if (!log) {
+        const localLogs = loadLocal<DailyLog[]>(KEYS.DAILY_LOGS, []);
+        log = localLogs.find((l) => l.id === logId) || null;
+      }
+    }
+
     if (!log) throw new Error('Daily log not found');
 
     const now = new Date().toISOString();

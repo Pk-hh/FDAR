@@ -85,6 +85,7 @@ export const DailyRegisterForm: React.FC<DailyRegisterFormProps> = ({ onSuccessS
         if (!existing) {
           const timetables = await StorageService.getTimetables(currentUser.departmentId, currentUser.uid);
           existing = generateDefaultDailyLog(currentUser, activeDate, settings?.timings, timetables);
+          await StorageService.saveDailyLog(existing, currentUser.uid);
         }
         setLog(existing);
       } catch (err: any) {
@@ -192,7 +193,10 @@ export const DailyRegisterForm: React.FC<DailyRegisterFormProps> = ({ onSuccessS
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
-      await StorageService.updateLogStatus(log.id, 'submit', currentUser, undefined, reason);
+      // Ensure latest form edits are saved to storage before updating submission status
+      await StorageService.saveDailyLog(log, currentUser.uid);
+      const updatedLog = await StorageService.updateLogStatus(log, 'submit', currentUser, undefined, reason);
+      setLog(updatedLog);
       await refreshAll();
       setLateReasonModalOpen(false);
       onSuccessSubmit?.();
