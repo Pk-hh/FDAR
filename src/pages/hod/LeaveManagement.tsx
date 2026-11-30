@@ -21,11 +21,15 @@ import {
   ChevronRight,
   ArrowRight,
   FileCheck2,
+  Download,
+  Calendar,
+  FileSpreadsheet,
 } from 'lucide-react';
+import { exportDailyLeaveODReportPDF, exportDailyLeaveODReportExcel } from '@/utils/reportGenerators';
 
 export const LeaveManagement: React.FC = () => {
   const { currentUser } = useAuth();
-  const { users, departments, refreshAll } = useCollege();
+  const { users, departments, settings, refreshAll } = useCollege();
 
   const isPrincipal = currentUser?.role === 'principal';
   const isHod = currentUser?.role === 'hod';
@@ -65,6 +69,47 @@ export const LeaveManagement: React.FC = () => {
   const [formHalfDaySession, setFormHalfDaySession] = useState<'forenoon' | 'afternoon'>('forenoon');
   const [formReason, setFormReason] = useState('');
   const [formSubstitution, setFormSubstitution] = useState('');
+
+  // Daily Leaves & OD Report State for Principal / HOD
+  const [reportDate, setReportDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [isExportingReport, setIsExportingReport] = useState<boolean>(false);
+  const [dayPreviewOpen, setDayPreviewOpen] = useState<boolean>(false);
+
+  // Filter leaves that cover the selected report date
+  const dayLeaves = leaves.filter((l) => l.startDate <= reportDate && l.endDate >= reportDate);
+  const dayCasualOrMedical = dayLeaves.filter((l) => l.leaveType !== 'On Duty').length;
+  const dayOD = dayLeaves.filter((l) => l.leaveType === 'On Duty').length;
+  const daySanctioned = dayLeaves.filter((l) => l.approvalStatus === 'approved').length;
+
+  const handleDownloadDayPDF = async () => {
+    setIsExportingReport(true);
+    try {
+      const deptName =
+        selectedDeptId === 'all'
+          ? 'All Departments'
+          : departments.find((d) => d.id === selectedDeptId)?.name;
+      await exportDailyLeaveODReportPDF(reportDate, dayLeaves, settings, deptName);
+    } catch (e: any) {
+      alert('Failed to generate PDF: ' + e.message);
+    } finally {
+      setIsExportingReport(false);
+    }
+  };
+
+  const handleDownloadDayExcel = async () => {
+    setIsExportingReport(true);
+    try {
+      const deptName =
+        selectedDeptId === 'all'
+          ? 'All Departments'
+          : departments.find((d) => d.id === selectedDeptId)?.name;
+      await exportDailyLeaveODReportExcel(reportDate, dayLeaves, settings, deptName);
+    } catch (e: any) {
+      alert('Failed to generate Excel: ' + e.message);
+    } finally {
+      setIsExportingReport(false);
+    }
+  };
 
   const loadLeaves = async () => {
     if (isFaculty && currentUser) {
@@ -305,6 +350,162 @@ export const LeaveManagement: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Daily Leaves & On-Duty (OD) Day Report & Download Card for Principal & HOD */}
+      {(isPrincipal || isHod) && (
+        <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
+                <Download className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                  <span>{isPrincipal ? 'Principal: Daily Leaves & On-Duty (OD) Consolidated Report' : 'Department Daily Leaves & OD Report'}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Day Export</span>
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Select any particular date to inspect total faculty absences across departments and download certified PDF or Excel reports.
+                </p>
+              </div>
+            </div>
+
+            {/* Date Selector */}
+            <div className="flex items-center gap-2 bg-slate-50 p-1.5 rounded-xl border border-slate-200">
+              <Calendar className="w-4 h-4 text-blue-600 ml-1.5" />
+              <span className="text-xs font-semibold text-slate-600">Select Day:</span>
+              <input
+                type="date"
+                value={reportDate}
+                onChange={(e) => setReportDate(e.target.value)}
+                className="text-xs font-bold px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+
+          {/* Day Statistics Summary */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Absences on Date</span>
+              <div className="text-xl font-black text-slate-900 mt-0.5">{dayLeaves.length}</div>
+              <span className="text-[10px] text-slate-400 font-medium">
+                {new Date(reportDate + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
+              </span>
+            </div>
+
+            <div className="p-3 rounded-xl bg-blue-50/60 border border-blue-200">
+              <span className="text-[10px] text-blue-700 uppercase font-bold block">Casual / Medical Leaves</span>
+              <div className="text-xl font-black text-blue-700 mt-0.5">{dayCasualOrMedical}</div>
+              <span className="text-[10px] text-blue-600 font-medium">CL, ML & Special</span>
+            </div>
+
+            <div className="p-3 rounded-xl bg-purple-50/60 border border-purple-200">
+              <span className="text-[10px] text-purple-700 uppercase font-bold block">On-Duty (OD)</span>
+              <div className="text-xl font-black text-purple-700 mt-0.5">{dayOD}</div>
+              <span className="text-[10px] text-purple-600 font-medium">Official & Valuation Duty</span>
+            </div>
+
+            <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200">
+              <span className="text-[10px] text-emerald-700 uppercase font-bold block">Officially Sanctioned</span>
+              <div className="text-xl font-black text-emerald-700 mt-0.5">{daySanctioned} / {dayLeaves.length}</div>
+              <span className="text-[10px] text-emerald-600 font-medium">Approved with Leave Cards</span>
+            </div>
+          </div>
+
+          {/* Action Download Buttons & Preview Toggle */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+            <button
+              onClick={() => setDayPreviewOpen(!dayPreviewOpen)}
+              className="text-xs text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-1 cursor-pointer"
+            >
+              <span>{dayPreviewOpen ? 'Hide' : 'Inspect'} Faculty List for {reportDate} ({dayLeaves.length})</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleDownloadDayPDF}
+                disabled={isExportingReport}
+                className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-4 h-4 text-amber-400" />
+                <span>{isExportingReport ? 'Generating...' : 'Download Day Report (PDF)'}</span>
+              </button>
+
+              <button
+                onClick={handleDownloadDayExcel}
+                disabled={isExportingReport}
+                className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition cursor-pointer disabled:opacity-50"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>{isExportingReport ? 'Generating...' : 'Export to Excel (XLSX)'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Expandable Preview Table */}
+          {dayPreviewOpen && (
+            <div className="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200 overflow-x-auto text-xs animate-in fade-in duration-150">
+              <div className="font-bold text-slate-800 mb-2">
+                Faculty Members on Leave / OD on {reportDate}:
+              </div>
+              {dayLeaves.length === 0 ? (
+                <div className="text-slate-400 text-center py-4">
+                  No leaves or On-Duty recorded for {reportDate}.
+                </div>
+              ) : (
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="text-slate-500 font-semibold border-b border-slate-200 pb-1">
+                      <th className="py-1 px-2">#</th>
+                      <th className="py-1 px-2">Faculty</th>
+                      <th className="py-1 px-2">Dept</th>
+                      <th className="py-1 px-2">Type</th>
+                      <th className="py-1 px-2">Session</th>
+                      <th className="py-1 px-2">Reason / OD Details</th>
+                      <th className="py-1 px-2">Substitution</th>
+                      <th className="py-1 px-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200/60">
+                    {dayLeaves.map((l, idx) => (
+                      <tr key={l.id} className="hover:bg-slate-100/60">
+                        <td className="py-1.5 px-2 font-mono text-slate-400">{idx + 1}</td>
+                        <td className="py-1.5 px-2 font-bold text-slate-900">
+                          {l.facultyName} <span className="font-mono font-normal text-slate-500 text-[10px]">({l.employeeId || 'ID'})</span>
+                        </td>
+                        <td className="py-1.5 px-2">{l.departmentName || l.departmentId}</td>
+                        <td className="py-1.5 px-2">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            l.leaveType === 'On Duty' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
+                          }`}>
+                            {l.leaveType}
+                          </span>
+                        </td>
+                        <td className="py-1.5 px-2 text-[11px]">
+                          {l.isHalfDay ? `Half Day (${l.halfDaySession?.toUpperCase() || 'FN'})` : 'Full Day'}
+                        </td>
+                        <td className="py-1.5 px-2 text-slate-700 italic max-w-xs truncate">{l.reason}</td>
+                        <td className="py-1.5 px-2 text-amber-800">{l.substitutionArrangement || 'Arranged'}</td>
+                        <td className="py-1.5 px-2">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            l.approvalStatus === 'approved'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : l.approvalStatus.startsWith('rejected')
+                              ? 'bg-rose-100 text-rose-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}>
+                            {l.approvalStatus === 'approved' ? 'SANCTIONED' : l.approvalStatus.toUpperCase()}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Multi-Stage Approval Workflow Summary Banner */}
       <div className="bg-gradient-to-r from-blue-50 via-slate-50 to-indigo-50 border border-blue-200/60 rounded-2xl p-4 text-xs">

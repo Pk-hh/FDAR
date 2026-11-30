@@ -3,7 +3,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useCollege } from '@/contexts/CollegeContext';
 import { StorageService } from '@/services/storageService';
 import { DailyLog } from '@/types';
-import { exportPDFReport, exportExcelReport } from '@/utils/reportGenerators';
+import { exportPDFReport, exportExcelReport, exportDailyLeaveODReportPDF, exportDailyLeaveODReportExcel } from '@/utils/reportGenerators';
 import {
   FileSpreadsheet,
   Download,
@@ -69,6 +69,16 @@ export const ReportsPage: React.FC = () => {
       const deptName = selectedDept === 'all' ? 'All Departments' : departments.find((d) => d.id === selectedDept)?.name;
       const facName = selectedFaculty === 'all' ? undefined : users.find((u) => u.uid === selectedFaculty)?.fullName;
 
+      if (selectedReportId === 'leave_od') {
+        const allLeaves = await StorageService.getLeaveRecords(
+          selectedDept === 'all' ? undefined : selectedDept,
+          selectedFaculty === 'all' ? undefined : selectedFaculty
+        );
+        const matchingLeaves = allLeaves.filter((l) => l.startDate <= endDate && l.endDate >= startDate);
+        await exportDailyLeaveODReportPDF(startDate, matchingLeaves, settings, deptName);
+        return;
+      }
+
       await exportPDFReport(
         selectedReport.name,
         filteredLogs,
@@ -88,6 +98,18 @@ export const ReportsPage: React.FC = () => {
     if (!settings) return;
     setIsExporting(true);
     try {
+      const deptName = selectedDept === 'all' ? 'All Departments' : departments.find((d) => d.id === selectedDept)?.name;
+
+      if (selectedReportId === 'leave_od') {
+        const allLeaves = await StorageService.getLeaveRecords(
+          selectedDept === 'all' ? undefined : selectedDept,
+          selectedFaculty === 'all' ? undefined : selectedFaculty
+        );
+        const matchingLeaves = allLeaves.filter((l) => l.startDate <= endDate && l.endDate >= startDate);
+        await exportDailyLeaveODReportExcel(startDate, matchingLeaves, settings, deptName);
+        return;
+      }
+
       await exportExcelReport(selectedReport.name, filteredLogs, settings);
     } catch (err: any) {
       alert('Excel generation error: ' + err.message);

@@ -17,7 +17,10 @@ import {
   BarChart3,
   Calendar,
   Layers,
+  Download,
 } from 'lucide-react';
+import { StorageService } from '@/services/storageService';
+import { exportDailyLeaveODReportPDF } from '@/utils/reportGenerators';
 import {
   BarChart,
   Bar,
@@ -145,15 +148,30 @@ export const PrincipalDashboard: React.FC<PrincipalDashboardProps> = ({
           </p>
         </div>
 
-        {/* Date Selector & Refresh */}
-        <div className="flex items-center gap-2 w-full md:w-auto">
-          <label className="text-xs font-semibold text-slate-600 whitespace-nowrap">Monitoring Date:</label>
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
+        {/* Date Selector & Day Leave Download */}
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-semibold text-slate-600 whitespace-nowrap">Date:</label>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <button
+            onClick={async () => {
+              const allLeaves = await StorageService.getLeaveRecords();
+              const dayLeaves = allLeaves.filter((l) => l.startDate <= selectedDate && l.endDate >= selectedDate);
+              await exportDailyLeaveODReportPDF(selectedDate, dayLeaves, settings, 'All Departments');
+            }}
+            className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition cursor-pointer whitespace-nowrap"
+            title="Download certified PDF of leaves & ODs on this date"
+          >
+            <Download className="w-3.5 h-3.5 text-amber-400" />
+            <span>Download Day Leaves & OD</span>
+          </button>
         </div>
       </div>
 

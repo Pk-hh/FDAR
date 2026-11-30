@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import ExcelJS from 'exceljs';
-import { DailyLog, CollegeSettings, Department, User } from '@/types';
+import { DailyLog, CollegeSettings, Department, User, LeaveRecord } from '@/types';
 
 export interface ReportFilterOptions {
   reportType: string;
@@ -256,6 +256,247 @@ export async function exportExcelReport(
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = `${title.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${new Date().toISOString().split('T')[0]}.xlsx`;
+  anchor.click();
+  window.URL.revokeObjectURL(url);
+}
+
+/**
+ * Generate Professional A4 PDF Report for Total Leaves and On-Duty (OD) on a Particular Day
+ */
+export async function exportDailyLeaveODReportPDF(
+  targetDate: string,
+  leaves: LeaveRecord[],
+  settings?: CollegeSettings | null,
+  departmentName?: string
+): Promise<void> {
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  // Institution Header
+  doc.setFillColor(15, 23, 42); // Navy Blue #0F172A
+  doc.rect(0, 0, pageWidth, 28, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.text((settings?.collegeName || 'SASI INSTITUTE OF TECHNOLOGY & ENGINEERING').toUpperCase(), pageWidth / 2, 10, { align: 'center' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.text(settings?.tagline || 'Autonomous Institution • Approved by AICTE • Accredited by NAAC', pageWidth / 2, 16, { align: 'center' });
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(253, 230, 138); // Amber
+  doc.text('OFFICE OF THE PRINCIPAL - DAILY FACULTY LEAVES & ON-DUTY (OD) REGISTER', pageWidth / 2, 23, { align: 'center' });
+
+  // Subheader Info
+  doc.setTextColor(15, 23, 42);
+  doc.setFontSize(12);
+  doc.setFont('helvetica', 'bold');
+  doc.text('CONSOLIDATED LEAVE & ON-DUTY (OD) REPORT', 14, 36);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+
+  let currentY = 42;
+  const dayName = new Date(targetDate + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' });
+  doc.text(`Report Date: ${targetDate} (${dayName})`, 14, currentY);
+  doc.text(`Department Scope: ${departmentName || 'All Departments'}`, 14, currentY + 5);
+
+  const totalLeaves = leaves.filter((l) => l.leaveType !== 'On Duty').length;
+  const totalODs = leaves.filter((l) => l.leaveType === 'On Duty').length;
+  const totalApproved = leaves.filter((l) => l.approvalStatus === 'approved').length;
+
+  doc.text(`Total Absences: ${leaves.length} (Leaves: ${totalLeaves} | On-Duty: ${totalODs})`, pageWidth / 2, currentY);
+  doc.text(`Officially Sanctioned: ${totalApproved} / ${leaves.length}`, pageWidth / 2, currentY + 5);
+
+  currentY += 12;
+
+  // Table Data
+  const tableHead = [['#', 'Faculty Name', 'Dept', 'Leave/OD Type', 'Session', 'Reason / Duty Details', 'Class Arrangement', 'Status', 'Card Ref']];
+  const tableBody = leaves.length > 0
+    ? leaves.map((rec, index) => [
+        (index + 1).toString(),
+        `${rec.facultyName}\n(${rec.employeeId || 'FAC'})`,
+        rec.departmentName?.split(' ')[0] || rec.departmentId,
+        rec.leaveType,
+        rec.isHalfDay ? `Half Day (${rec.halfDaySession?.toUpperCase() || 'FN'})` : 'Full Day',
+        rec.reason || '-',
+        rec.substitutionArrangement || 'Arranged',
+        rec.approvalStatus === 'approved' ? 'SANCTIONED' : rec.approvalStatus.toUpperCase(),
+        rec.leaveCardNo || '-',
+      ])
+    : [['-', 'No faculty on leave or on-duty on this date', '-', '-', '-', '-', '-', '-', '-']];
+
+  autoTable(doc, {
+    startY: currentY,
+    head: tableHead,
+    body: tableBody,
+    theme: 'grid',
+    headStyles: {
+      fillColor: [15, 23, 42],
+      textColor: [255, 255, 255],
+      fontSize: 8,
+      fontStyle: 'bold',
+      halign: 'center',
+    },
+    bodyStyles: {
+      fontSize: 7.5,
+      textColor: [30, 41, 59],
+      cellPadding: 2.5,
+    },
+    columnStyles: {
+      0: { cellWidth: 8, halign: 'center' },
+      1: { cellWidth: 32 },
+      2: { cellWidth: 16, halign: 'center' },
+      3: { cellWidth: 22, halign: 'center' },
+      4: { cellWidth: 18, halign: 'center' },
+      5: { cellWidth: 36 },
+      6: { cellWidth: 26 },
+      7: { cellWidth: 18, halign: 'center' },
+      8: { cellWidth: 18, halign: 'center' },
+    },
+    styles: { overflow: 'linebreak' },
+  });
+
+  const finalY = (doc as any).lastAutoTable ? (doc as any).lastAutoTable.finalY + 15 : pageHeight - 35;
+
+  // Official Signature Blocks
+  const sigY = Math.min(finalY, pageHeight - 32);
+  doc.setFontSize(8.5);
+  doc.setTextColor(30, 41, 59);
+
+  doc.setFont('helvetica', 'normal');
+  doc.text('Prepared by: Academic Section', 14, sigY);
+  doc.text('Verified by: Head of Department(s)', pageWidth / 2 - 25, sigY);
+
+  doc.setFont('helvetica', 'bold');
+  doc.text('Dr P.S.N Murthy', pageWidth - 55, sigY);
+  doc.setFont('helvetica', 'normal');
+  doc.text('Principal / Sanctioning Authority', pageWidth - 55, sigY + 4);
+
+  // Footer Note
+  doc.setFontSize(7.5);
+  doc.setTextColor(148, 163, 184);
+  doc.text(
+    `Official FDAR Document • Generated on ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`,
+    pageWidth / 2,
+    pageHeight - 8,
+    { align: 'center' }
+  );
+
+  doc.save(`Principal_Leaves_and_ODs_${targetDate}.pdf`);
+}
+
+/**
+ * Generate Excel Sheet for Total Leaves and On-Duty (OD) on a Particular Day
+ */
+export async function exportDailyLeaveODReportExcel(
+  targetDate: string,
+  leaves: LeaveRecord[],
+  settings?: CollegeSettings | null,
+  departmentName?: string
+): Promise<void> {
+  const workbook = new ExcelJS.Workbook();
+  const worksheet = workbook.addWorksheet(`Leaves_OD_${targetDate}`);
+
+  // College Name Banner
+  worksheet.mergeCells('A1:L1');
+  const mainTitle = worksheet.getCell('A1');
+  mainTitle.value = (settings?.collegeName || 'SASI INSTITUTE OF TECHNOLOGY & ENGINEERING').toUpperCase();
+  mainTitle.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+  mainTitle.alignment = { horizontal: 'center', vertical: 'middle' };
+  mainTitle.fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FF0F172A' },
+  };
+  worksheet.getRow(1).height = 28;
+
+  // Subtitle
+  worksheet.mergeCells('A2:L2');
+  const subTitle = worksheet.getCell('A2');
+  const dayName = new Date(targetDate + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' });
+  subTitle.value = `OFFICE OF THE PRINCIPAL - DAILY FACULTY LEAVES & ON-DUTY (OD) REGISTER | Date: ${targetDate} (${dayName}) | Scope: ${departmentName || 'All Departments'}`;
+  subTitle.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF2563EB' } };
+  subTitle.alignment = { horizontal: 'center' };
+  worksheet.getRow(2).height = 22;
+
+  // Table Headers
+  const headers = [
+    'S.No',
+    'Faculty Name',
+    'Employee ID',
+    'Department',
+    'Designation',
+    'Leave / OD Category',
+    'Duration / Session',
+    'Reason / Official Duty',
+    'Class Substitution Details',
+    'Approval Status',
+    'Leave Card / Sanction Ref',
+    'Verified / Sanctioned By',
+  ];
+
+  const headerRow = worksheet.addRow(headers);
+  headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  headerRow.fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FF2563EB' },
+  };
+  headerRow.height = 22;
+
+  // Data Rows
+  if (leaves.length === 0) {
+    const emptyRow = worksheet.addRow(['-', 'No faculty on leave or on-duty on this date', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-']);
+    emptyRow.height = 20;
+  } else {
+    leaves.forEach((rec, idx) => {
+      const row = worksheet.addRow([
+        idx + 1,
+        rec.facultyName,
+        rec.employeeId || '-',
+        rec.departmentName || rec.departmentId,
+        rec.designation || 'Faculty',
+        rec.leaveType,
+        rec.isHalfDay ? `Half Day (${rec.halfDaySession?.toUpperCase() || 'FN'})` : 'Full Day',
+        rec.reason || '-',
+        rec.substitutionArrangement || 'Arranged',
+        rec.approvalStatus.toUpperCase(),
+        rec.leaveCardNo || '-',
+        rec.principalName || rec.approvedBy || rec.hodName || 'Pending',
+      ]);
+      row.height = 20;
+    });
+  }
+
+  // Auto-fit column widths
+  worksheet.columns.forEach((column) => {
+    let maxLength = 0;
+    column.eachCell?.({ includeEmpty: true }, (cell) => {
+      const cellLength = cell.value ? cell.value.toString().length : 10;
+      if (cellLength > maxLength) maxLength = cellLength;
+    });
+    column.width = Math.min(Math.max(maxLength + 3, 12), 40);
+  });
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = window.URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `Principal_Leaves_and_ODs_${targetDate}.xlsx`;
   anchor.click();
   window.URL.revokeObjectURL(url);
 }
