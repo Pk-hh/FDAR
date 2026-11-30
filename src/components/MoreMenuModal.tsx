@@ -45,7 +45,6 @@ export const MoreMenuModal: React.FC<MoreMenuModalProps> = ({
           { id: 'timetables', label: 'Timetable & Allocations', icon: Clock },
           { id: 'leaves', label: 'Leave & OD Sanctions', icon: UserCheck },
           { id: 'syllabus', label: 'Syllabus & NAAC CO Tracker', icon: Building },
-          { id: 'substitutions', label: 'Substitution Oversight', icon: UserCheck },
           { id: 'timings', label: 'College Timings & Calendar', icon: Clock },
           { id: 'announcements', label: 'College Announcements', icon: Bell },
           { id: 'audit', label: 'Audit Trail Logs', icon: ShieldAlert },

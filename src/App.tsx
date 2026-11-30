@@ -83,8 +83,6 @@ export const App: React.FC = () => {
           return <LeaveManagement />;
         case 'syllabus':
           return <SyllabusCoveragePage />;
-        case 'substitutions':
-          return <SubstitutionMarketplace />;
         case 'timings':
           return <CollegeTimingsSettings />;
         case 'reports':
