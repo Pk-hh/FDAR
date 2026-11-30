@@ -628,25 +628,55 @@ export class StorageService {
   // --- Leave Records ---
   static async getLeaveRecords(departmentId?: string, facultyId?: string): Promise<LeaveRecord[]> {
     let list = loadLocal<LeaveRecord[]>(KEYS.LEAVES, []);
-    if (departmentId) list = list.filter((l) => l.departmentId === departmentId);
+    if (departmentId && departmentId !== 'all') list = list.filter((l) => l.departmentId === departmentId);
     if (facultyId) list = list.filter((l) => l.facultyId === facultyId);
     return list;
   }
 
-  static async saveLeaveRecord(record: LeaveRecord, actingUserId: string): Promise<void> {
-    const list = await this.getLeaveRecords();
+  static async saveLeaveRecord(
+    record: LeaveRecord,
+    actingUserId: string,
+    actorName: string = 'User',
+    actorRole: string = 'faculty'
+  ): Promise<void> {
+    const list = loadLocal<LeaveRecord[]>(KEYS.LEAVES, []);
     const idx = list.findIndex((l) => l.id === record.id);
-    if (idx >= 0) list[idx] = record;
-    else list.push(record);
+    const updatedRecord: LeaveRecord = {
+      ...record,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (idx >= 0) {
+      list[idx] = updatedRecord;
+    } else {
+      list.unshift(updatedRecord);
+    }
     saveLocal(KEYS.LEAVES, list);
+
+    if (isFirebaseConfigured && db) {
+      try {
+        await setDoc(doc(db, 'leaves', record.id), updatedRecord, { merge: true });
+      } catch (e) {
+        console.warn('Firestore leave save fallback to local:', e);
+      }
+    }
+
+    const actionType =
+      record.approvalStatus === 'approved'
+        ? 'SANCTION_LEAVE'
+        : record.approvalStatus === 'pending_principal'
+        ? 'RECOMMEND_LEAVE'
+        : record.approvalStatus.startsWith('rejected')
+        ? 'REJECT_LEAVE'
+        : 'APPLY_LEAVE';
 
     await this.addAuditLog({
       userId: actingUserId,
-      userName: 'HOD',
-      userRole: 'hod',
-      action: 'RECORD_LEAVE',
+      userName: actorName,
+      userRole: (actorRole as any) || 'faculty',
+      action: actionType,
       affectedRecordId: record.id,
-      updatedValue: `${record.facultyName} - ${record.leaveType} (${record.startDate})`,
+      updatedValue: `${record.facultyName} - ${record.leaveType} (${record.startDate}) [${record.approvalStatus}]`,
     });
   }
 

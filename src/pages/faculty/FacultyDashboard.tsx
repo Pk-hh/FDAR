@@ -15,6 +15,7 @@ import {
   Eye,
   ShieldCheck,
   TrendingUp,
+  CalendarOff,
 } from 'lucide-react';
 import { DailyLog, PeriodCompletionStatus } from '@/types';
 import { getActivityColor } from '@/utils/activities';
@@ -227,7 +228,7 @@ export const FacultyDashboard: React.FC<FacultyDashboardProps> = ({ onNavigate }
       )}
 
       {/* Quick Action Cards & Timetable Snapshot */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Quick Action Card 1: Daily Log Register */}
         <div
           onClick={() => onNavigate('daily_log')}
@@ -268,7 +269,27 @@ export const FacultyDashboard: React.FC<FacultyDashboardProps> = ({ onNavigate }
           </div>
         </div>
 
-        {/* Quick Action Card 3: Register History */}
+        {/* Quick Action Card 3: Leave & OD / Leave Card */}
+        <div
+          onClick={() => onNavigate('leaves')}
+          className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-amber-300 hover:shadow-md transition cursor-pointer group"
+        >
+          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-3 group-hover:scale-105 transition">
+            <CalendarOff className="w-5 h-5" />
+          </div>
+          <h4 className="font-bold text-slate-900 text-sm mb-1 group-hover:text-amber-600 transition">
+            Leave & OD Pass
+          </h4>
+          <p className="text-xs text-slate-500 leading-relaxed">
+            Apply for CL/ML/OD, track HOD & Principal sign-offs, and generate official Leave Cards.
+          </p>
+          <div className="mt-3 flex items-center gap-1 text-xs text-amber-600 font-semibold">
+            <span>Apply & View Cards</span>
+            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition" />
+          </div>
+        </div>
+
+        {/* Quick Action Card 4: Register History */}
         <div
           onClick={() => onNavigate('history')}
           className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-blue-300 hover:shadow-md transition cursor-pointer group"

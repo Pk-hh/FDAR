@@ -13,6 +13,7 @@ import {
   UserCheck,
   Users,
   Calendar,
+  CalendarOff,
   LogOut,
   Layers,
 } from 'lucide-react';
@@ -63,6 +64,7 @@ export const MoreMenuModal: React.FC<MoreMenuModalProps> = ({
       case 'faculty':
       default:
         return [
+          { id: 'leaves', label: 'Leave & OD / Leave Card', icon: CalendarOff },
           { id: 'substitutions', label: 'Substitution Requests', icon: UserCheck },
           { id: 'syllabus', label: 'Syllabus & Course Outcomes', icon: Building },
           { id: 'reports', label: 'Download My Activity Reports', icon: FileSpreadsheet },

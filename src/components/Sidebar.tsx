@@ -17,6 +17,7 @@ import {
   Sparkles,
   UserCheck,
   Award,
+  CalendarOff,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -61,7 +62,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           { id: 'timetables', label: 'Timetable & Allocations', icon: Clock },
           { id: 'substitutions', label: 'Substitution Exchange', icon: UserCheck },
           { id: 'syllabus', label: 'Syllabus & CO Coverage', icon: Award },
-          { id: 'leaves', label: 'Leave & On-Duty Records', icon: UserCheck },
+          { id: 'leaves', label: 'Leave & OD Approvals', icon: CalendarOff },
           { id: 'reports', label: 'Department Reports', icon: FileSpreadsheet },
           { id: 'announcements', label: 'Announcements', icon: Bell },
         ];
@@ -71,6 +72,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           { id: 'home', label: 'Personal Dashboard', icon: LayoutDashboard },
           { id: 'daily_log', label: 'Daily 7-Period Register', icon: BookOpen },
           { id: 'timetable', label: 'My Timetable', icon: Calendar },
+          { id: 'leaves', label: 'Leave & OD / Leave Card', icon: CalendarOff },
           { id: 'substitutions', label: 'Substitution Requests', icon: UserCheck },
           { id: 'syllabus', label: 'Syllabus & CO Tracker', icon: Award },
           { id: 'history', label: 'Register History & Remarks', icon: History },

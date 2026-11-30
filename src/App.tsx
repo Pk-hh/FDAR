@@ -156,6 +156,8 @@ export const App: React.FC = () => {
         return <FacultyTimetable />;
       case 'substitutions':
         return <SubstitutionMarketplace />;
+      case 'leaves':
+        return <LeaveManagement />;
       case 'syllabus':
         return <SyllabusCoveragePage />;
       case 'history':

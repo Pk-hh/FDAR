@@ -222,11 +222,23 @@ export interface Holiday {
   description?: string;
 }
 
+export type LeaveApprovalStatus =
+  | 'pending'
+  | 'pending_hod'
+  | 'pending_principal'
+  | 'approved'
+  | 'rejected'
+  | 'rejected_by_hod'
+  | 'rejected_by_principal';
+
 export interface LeaveRecord {
   id: string;
   facultyId: string;
   facultyName: string;
+  employeeId?: string;
+  designation?: string;
   departmentId: string;
+  departmentName?: string;
   startDate: string; // YYYY-MM-DD
   endDate: string;   // YYYY-MM-DD
   leaveType: 'Casual Leave' | 'Medical Leave' | 'On Duty' | 'Special Leave';
@@ -234,9 +246,31 @@ export interface LeaveRecord {
   halfDaySession?: 'forenoon' | 'afternoon';
   periodSpecific?: number[]; // e.g. [1, 2]
   reason: string;
-  approvalStatus: 'pending' | 'approved' | 'rejected';
+  substitutionArrangement?: string;
+  approvalStatus: LeaveApprovalStatus;
+  
+  // HOD Stage
+  hodId?: string;
+  hodName?: string;
+  hodStatus?: 'recommended' | 'rejected';
+  hodRemarks?: string;
+  hodActionAt?: string;
+
+  // Principal Stage
+  principalId?: string;
+  principalName?: string;
+  principalStatus?: 'approved' | 'rejected';
+  principalRemarks?: string;
+  principalActionAt?: string;
+
+  // Final approval details
   approvedBy?: string;
   approvalRemarks?: string;
+
+  // Leave Card Generation
+  leaveCardNo?: string;
+  cardGeneratedAt?: string;
+
   createdAt: string;
   updatedAt?: string;
 }
