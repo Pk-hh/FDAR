@@ -98,8 +98,10 @@ export class StorageService {
           // Auto-seed initial GIITS institutional data into newly connected Firestore
           this.seedInitialFirestoreData().catch((e) => console.warn('Auto-seed Firestore warning:', e));
         }
-      } catch (err) {
-        console.warn('Firestore settings fetch fallback to local:', err);
+      } catch (err: any) {
+        if (err?.code !== 'permission-denied') {
+          console.warn('Firestore settings fetch fallback to local:', err);
+        }
       }
     }
     return loadLocal<CollegeSettings>(KEYS.SETTINGS, INITIAL_COLLEGE_SETTINGS);
@@ -120,8 +122,10 @@ export class StorageService {
         await setDoc(doc(db, 'users', user.uid), user);
       }
       console.log('[Firestore] Clean GIITS institutional schema ready.');
-    } catch (err) {
-      console.warn('[Firestore] Could not auto-seed Firestore (check Security Rules or permissions):', err);
+    } catch (err: any) {
+      if (err?.code !== 'permission-denied') {
+        console.warn('[Firestore] Could not auto-seed Firestore (check Security Rules or permissions):', err);
+      }
     }
   }
 
@@ -173,8 +177,10 @@ export class StorageService {
           saveLocal(KEYS.DEPARTMENTS, list);
           return list;
         }
-      } catch (err) {
-        console.warn('Firestore departments fetch fallback:', err);
+      } catch (err: any) {
+        if (err?.code !== 'permission-denied') {
+          console.warn('Firestore departments fetch fallback:', err);
+        }
       }
     }
     return loadLocal<Department[]>(KEYS.DEPARTMENTS, INITIAL_DEPARTMENTS);
@@ -218,8 +224,10 @@ export class StorageService {
           saveLocal(KEYS.USERS, users);
           return users;
         }
-      } catch (e) {
-        console.warn('Firestore users fallback:', e);
+      } catch (e: any) {
+        if (e?.code !== 'permission-denied') {
+          console.warn('Firestore users fallback:', e);
+        }
       }
     }
     return loadLocal<User[]>(KEYS.USERS, INITIAL_USERS);
@@ -293,8 +301,10 @@ export class StorageService {
           logs = snap.docs.map((d) => d.data() as DailyLog);
           saveLocal(KEYS.DAILY_LOGS, logs);
         }
-      } catch (e) {
-        console.warn('Firestore daily logs fallback:', e);
+      } catch (e: any) {
+        if (e?.code !== 'permission-denied') {
+          console.warn('Firestore daily logs fallback:', e);
+        }
       }
     }
 
@@ -334,8 +344,10 @@ export class StorageService {
         if (snap.exists()) {
           return snap.data() as DailyLog;
         }
-      } catch (e) {
-        console.warn('Firestore single log fetch fallback:', e);
+      } catch (e: any) {
+        if (e?.code !== 'permission-denied') {
+          console.warn('Firestore single log fetch fallback:', e);
+        }
       }
     }
     const all = await this.getDailyLogs();

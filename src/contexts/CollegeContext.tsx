@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { useAuth } from './AuthContext';
 import {
   CollegeSettings,
   Department,
@@ -30,6 +31,7 @@ interface CollegeContextType {
 const CollegeContext = createContext<CollegeContextType | undefined>(undefined);
 
 export const CollegeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated, currentUser } = useAuth();
   const [settings, setSettings] = useState<CollegeSettings | null>(null);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -43,26 +45,29 @@ export const CollegeProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const loadData = useCallback(async () => {
     try {
-      const [s, d, u, l, h, a, n] = await Promise.all([
+      const [s, d, h, a] = await Promise.all([
         StorageService.getCollegeSettings(),
         StorageService.getDepartments(),
-        StorageService.getUsers(),
-        StorageService.getDailyLogs(),
         StorageService.getHolidays(),
         StorageService.getAnnouncements(),
-        StorageService.getNotifications(),
       ]);
       setSettings(s);
       setDepartments(d);
-      setUsers(u);
-      setDailyLogs(l);
       setHolidays(h);
       setAnnouncements(a);
+
+      const [u, l, n] = await Promise.all([
+        StorageService.getUsers(),
+        isAuthenticated ? StorageService.getDailyLogs() : Promise.resolve([]),
+        StorageService.getNotifications(currentUser?.uid),
+      ]);
+      setUsers(u);
+      setDailyLogs(l);
       setNotifications(n);
     } catch (err) {
       console.error('Error loading college data:', err);
     }
-  }, []);
+  }, [isAuthenticated, currentUser?.uid]);
 
   useEffect(() => {
     loadData();
