@@ -177,6 +177,32 @@ export const FacultyManagement: React.FC = () => {
       return;
     }
 
+    const cleanEmail = formData.email.trim().toLowerCase();
+    const cleanEmpId = formData.employeeId.trim().toLowerCase();
+
+    // Prevent duplicate faculty records by email or employee ID
+    const duplicateEmail = users.find(
+      (u) => (!editingUser || u.uid !== editingUser.uid) && u.email.trim().toLowerCase() === cleanEmail
+    );
+    if (duplicateEmail) {
+      setStatusMessage({
+        type: 'error',
+        text: `Faculty with email "${formData.email.trim()}" already exists (${duplicateEmail.fullName} - ${duplicateEmail.employeeId}).`,
+      });
+      return;
+    }
+
+    const duplicateEmpId = users.find(
+      (u) => (!editingUser || u.uid !== editingUser.uid) && u.employeeId.trim().toLowerCase() === cleanEmpId
+    );
+    if (duplicateEmpId) {
+      setStatusMessage({
+        type: 'error',
+        text: `Faculty with Employee ID "${formData.employeeId.trim()}" already exists (${duplicateEmpId.fullName}).`,
+      });
+      return;
+    }
+
     try {
       const dept = departments.find((d) => d.id === formData.departmentId);
       const chosenRole = isPrincipal ? formData.role : (editingUser ? editingUser.role : 'faculty');
@@ -256,23 +282,30 @@ export const FacultyManagement: React.FC = () => {
           const initialPass = parts[5] || generateInitialPassword();
           const dept = departments.find((d) => d.id === (isPrincipal ? 'dept_cse' : deptId));
 
+          // Check if user already exists to prevent duplicate rows
+          const existingUser = users.find(
+            (u) =>
+              (u.email && u.email.toLowerCase().trim() === email.toLowerCase()) ||
+              (u.employeeId && u.employeeId.toLowerCase().trim() === empId.toLowerCase())
+          );
+
           const newUser: User = {
-            uid: 'user_csv_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
+            uid: existingUser ? existingUser.uid : 'user_csv_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
             employeeId: empId,
             fullName: name,
             email: email.toLowerCase(),
-            role: 'faculty',
+            role: existingUser ? existingUser.role : 'faculty',
             departmentId: dept?.id || deptId,
             departmentName: dept?.name || 'Department',
             designation,
             qualification,
-            mobileNumber: '',
-            dateOfJoining: new Date().toISOString().split('T')[0],
-            employmentStatus: 'Regular',
-            assignedSubjects: [],
-            assignedClasses: [],
-            isActive: true,
-            createdAt: new Date().toISOString(),
+            mobileNumber: existingUser?.mobileNumber || '',
+            dateOfJoining: existingUser?.dateOfJoining || new Date().toISOString().split('T')[0],
+            employmentStatus: existingUser?.employmentStatus || 'Regular',
+            assignedSubjects: existingUser?.assignedSubjects || [],
+            assignedClasses: existingUser?.assignedClasses || [],
+            isActive: existingUser ? existingUser.isActive : true,
+            createdAt: existingUser?.createdAt || new Date().toISOString(),
             updatedAt: new Date().toISOString(),
             password: initialPass,
             initialPassword: initialPass,

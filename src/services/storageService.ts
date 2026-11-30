@@ -168,14 +168,15 @@ export class StorageService {
 
   // --- Departments ---
   static async getDepartments(): Promise<Department[]> {
+    let remoteDepts: Department[] = [];
+    const localDepts = loadLocal<Department[]>(KEYS.DEPARTMENTS, INITIAL_DEPARTMENTS);
+
     if (isFirebaseConfigured && db) {
       try {
         const q = query(collection(db, 'departments'));
         const snap = await getDocs(q);
         if (!snap.empty) {
-          const list = snap.docs.map((d) => d.data() as Department);
-          saveLocal(KEYS.DEPARTMENTS, list);
-          return list;
+          remoteDepts = snap.docs.map((d) => d.data() as Department);
         }
       } catch (err: any) {
         if (err?.code !== 'permission-denied') {
@@ -183,7 +184,15 @@ export class StorageService {
         }
       }
     }
-    return loadLocal<Department[]>(KEYS.DEPARTMENTS, INITIAL_DEPARTMENTS);
+
+    const mergedMap = new Map<string, Department>();
+    for (const d of [...localDepts, ...remoteDepts]) {
+      const key = d.id || d.code.toUpperCase();
+      mergedMap.set(key, d);
+    }
+    const list = Array.from(mergedMap.values());
+    saveLocal(KEYS.DEPARTMENTS, list);
+    return list;
   }
 
   static async saveDepartment(dept: Department, actingUserId: string): Promise<void> {
@@ -216,13 +225,14 @@ export class StorageService {
 
   // --- Users & Faculty Management ---
   static async getUsers(): Promise<User[]> {
+    let remoteUsers: User[] = [];
+    const localUsers = loadLocal<User[]>(KEYS.USERS, INITIAL_USERS);
+
     if (isFirebaseConfigured && db) {
       try {
         const snap = await getDocs(collection(db, 'users'));
         if (!snap.empty) {
-          const users = snap.docs.map((d) => d.data() as User);
-          saveLocal(KEYS.USERS, users);
-          return users;
+          remoteUsers = snap.docs.map((d) => d.data() as User);
         }
       } catch (e: any) {
         if (e?.code !== 'permission-denied') {
@@ -230,7 +240,26 @@ export class StorageService {
         }
       }
     }
-    return loadLocal<User[]>(KEYS.USERS, INITIAL_USERS);
+
+    // Merge remote and local users deduplicated strictly by email / employeeId / uid
+    const mergedMap = new Map<string, User>();
+    for (const u of [...localUsers, ...remoteUsers]) {
+      const emailKey = u.email ? u.email.toLowerCase().trim() : '';
+      const empKey = u.employeeId ? u.employeeId.trim().toLowerCase() : '';
+      const key = emailKey || empKey || u.uid;
+      const existing = mergedMap.get(key);
+      if (!existing) {
+        mergedMap.set(key, u);
+      } else {
+        const isNewer = u.updatedAt && (!existing.updatedAt || u.updatedAt >= existing.updatedAt);
+        const preferred = isNewer ? { ...existing, ...u } : { ...u, ...existing };
+        mergedMap.set(key, preferred);
+      }
+    }
+
+    const cleanUsers = Array.from(mergedMap.values());
+    saveLocal(KEYS.USERS, cleanUsers);
+    return cleanUsers.length > 0 ? cleanUsers : INITIAL_USERS;
   }
 
   static async getUser(uid: string): Promise<User | null> {
@@ -240,17 +269,43 @@ export class StorageService {
 
   static async saveUser(user: User, actingUserId: string): Promise<void> {
     const list = await this.getUsers();
-    const idx = list.findIndex((u) => u.uid === user.uid);
+    const cleanEmail = user.email ? user.email.toLowerCase().trim() : '';
+    const cleanEmpId = user.employeeId ? user.employeeId.trim() : '';
+
+    const idx = list.findIndex(
+      (u) =>
+        u.uid === user.uid ||
+        (cleanEmail && u.email && u.email.toLowerCase().trim() === cleanEmail) ||
+        (cleanEmpId && u.employeeId && u.employeeId.trim().toLowerCase() === cleanEmpId.toLowerCase())
+    );
+
+    const updatedUser: User = {
+      ...user,
+      email: cleanEmail || user.email,
+      employeeId: cleanEmpId || user.employeeId,
+      updatedAt: new Date().toISOString(),
+    };
+
     if (idx >= 0) {
-      list[idx] = { ...list[idx], ...user, updatedAt: new Date().toISOString() };
+      list[idx] = { ...list[idx], ...updatedUser };
     } else {
-      list.push(user);
+      list.push(updatedUser);
     }
-    saveLocal(KEYS.USERS, list);
+
+    // Ensure entire list has zero duplicates
+    const deduplicatedMap = new Map<string, User>();
+    for (const u of list) {
+      const emailKey = u.email ? u.email.toLowerCase().trim() : '';
+      const empKey = u.employeeId ? u.employeeId.trim().toLowerCase() : '';
+      const key = emailKey || empKey || u.uid;
+      deduplicatedMap.set(key, u);
+    }
+    const cleanList = Array.from(deduplicatedMap.values());
+    saveLocal(KEYS.USERS, cleanList);
 
     if (isFirebaseConfigured && db) {
       try {
-        await setDoc(doc(db, 'users', user.uid), user);
+        await setDoc(doc(db, 'users', updatedUser.uid), updatedUser);
       } catch (e) {
         console.error('Firestore save user error:', e);
       }
@@ -261,8 +316,8 @@ export class StorageService {
       userName: 'Administrator',
       userRole: 'hod',
       action: idx >= 0 ? 'UPDATE_FACULTY' : 'CREATE_FACULTY',
-      affectedRecordId: user.uid,
-      updatedValue: `${user.fullName} (${user.employeeId})`,
+      affectedRecordId: updatedUser.uid,
+      updatedValue: `${updatedUser.fullName} (${updatedUser.employeeId})`,
     });
   }
 
@@ -292,14 +347,14 @@ export class StorageService {
     endDate?: string;
     submissionStatus?: string;
   }): Promise<DailyLog[]> {
-    let logs: DailyLog[] = [];
+    let remoteLogs: DailyLog[] = [];
+    const localLogs = loadLocal<DailyLog[]>(KEYS.DAILY_LOGS, []);
 
     if (isFirebaseConfigured && db) {
       try {
         const snap = await getDocs(collection(db, 'dailyLogs'));
         if (!snap.empty) {
-          logs = snap.docs.map((d) => d.data() as DailyLog);
-          saveLocal(KEYS.DAILY_LOGS, logs);
+          remoteLogs = snap.docs.map((d) => d.data() as DailyLog);
         }
       } catch (e: any) {
         if (e?.code !== 'permission-denied') {
@@ -308,9 +363,21 @@ export class StorageService {
       }
     }
 
-    if (logs.length === 0) {
-      logs = loadLocal<DailyLog[]>(KEYS.DAILY_LOGS, generateInitialDailyLogs());
+    // Merge remote and local logs without duplicates (keyed by facultyId + date, or log.id)
+    const mergedMap = new Map<string, DailyLog>();
+    for (const l of [...localLogs, ...remoteLogs]) {
+      const key = l.facultyId && l.date ? `${l.facultyId}_${l.date}` : l.id;
+      const existing = mergedMap.get(key);
+      if (!existing) {
+        mergedMap.set(key, l);
+      } else {
+        const isNewer = l.updatedAt && (!existing.updatedAt || l.updatedAt >= existing.updatedAt);
+        mergedMap.set(key, isNewer ? l : existing);
+      }
     }
+
+    let logs = Array.from(mergedMap.values());
+    saveLocal(KEYS.DAILY_LOGS, logs);
 
     // Apply filters
     if (filters) {
@@ -351,27 +418,41 @@ export class StorageService {
       }
     }
     const all = await this.getDailyLogs();
-    return all.find((l) => l.id === id) || null;
+    return all.find((l) => l.id === id || (l.facultyId && l.date && `${l.facultyId}_${l.date}` === id)) || null;
   }
 
   static async saveDailyLog(log: DailyLog, actingUserId: string): Promise<void> {
     const list = await this.getDailyLogs();
-    const idx = list.findIndex((l) => l.id === log.id);
-    const updatedLog = {
+    const updatedLog: DailyLog = {
       ...log,
+      id: log.id || `${log.facultyId}_${log.date}`,
       updatedAt: new Date().toISOString(),
     };
+
+    const idx = list.findIndex(
+      (l) =>
+        l.id === updatedLog.id ||
+        (l.facultyId === updatedLog.facultyId && l.date === updatedLog.date)
+    );
 
     if (idx >= 0) {
       list[idx] = updatedLog;
     } else {
       list.push(updatedLog);
     }
-    saveLocal(KEYS.DAILY_LOGS, list);
+
+    // Deduplicate entire list strictly by facultyId + date
+    const deduplicatedMap = new Map<string, DailyLog>();
+    for (const item of list) {
+      const key = item.facultyId && item.date ? `${item.facultyId}_${item.date}` : item.id;
+      deduplicatedMap.set(key, item);
+    }
+    const cleanList = Array.from(deduplicatedMap.values());
+    saveLocal(KEYS.DAILY_LOGS, cleanList);
 
     if (isFirebaseConfigured && db) {
       try {
-        await setDoc(doc(db, 'dailyLogs', log.id), updatedLog);
+        await setDoc(doc(db, 'dailyLogs', updatedLog.id), updatedLog);
       } catch (e) {
         console.error('Firestore save log error:', e);
       }

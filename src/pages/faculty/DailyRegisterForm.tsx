@@ -75,6 +75,7 @@ export const DailyRegisterForm: React.FC<DailyRegisterFormProps> = ({ onSuccessS
 
   // Load or initialize daily log for the selected date
   useEffect(() => {
+    let isMounted = true;
     async function loadLog() {
       if (!currentUser) return;
       setIsSaving(true);
@@ -85,17 +86,25 @@ export const DailyRegisterForm: React.FC<DailyRegisterFormProps> = ({ onSuccessS
         if (!existing) {
           const timetables = await StorageService.getTimetables(currentUser.departmentId, currentUser.uid);
           existing = generateDefaultDailyLog(currentUser, activeDate, settings?.timings, timetables);
-          await StorageService.saveDailyLog(existing, currentUser.uid);
         }
-        setLog(existing);
+        if (isMounted) {
+          setLog(existing);
+        }
       } catch (err: any) {
-        setErrorMessage('Failed to load activity log: ' + err.message);
+        if (isMounted) {
+          setErrorMessage('Failed to load activity log: ' + err.message);
+        }
       } finally {
-        setIsSaving(false);
+        if (isMounted) {
+          setIsSaving(false);
+        }
       }
     }
     loadLog();
-  }, [currentUser, activeDate, settings?.timings]);
+    return () => {
+      isMounted = false;
+    };
+  }, [currentUser?.uid, activeDate]);
 
   // Handle period field changes
   const handlePeriodChange = (periodNum: number, field: keyof PeriodEntry, value: any) => {
