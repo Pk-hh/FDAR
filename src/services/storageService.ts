@@ -47,10 +47,11 @@ const KEYS = {
 };
 
 // Purge any legacy mock cache from browser localStorage on load
-const DATA_VERSION = 'giits_prod_v3_clean';
+const DATA_VERSION = 'giits_prod_v5_6depts';
 if (typeof window !== 'undefined') {
   try {
     if (localStorage.getItem('giits_data_version') !== DATA_VERSION) {
+      localStorage.removeItem(KEYS.DEPARTMENTS);
       localStorage.removeItem(KEYS.USERS);
       localStorage.removeItem(KEYS.DAILY_LOGS);
       localStorage.removeItem(KEYS.TIMETABLES);
@@ -185,11 +186,32 @@ export class StorageService {
       }
     }
 
+    const VALID_DEPT_CODES = new Set(['CSE', 'ECE', 'EEE', 'MECH', 'CIVIL', 'BS&H', 'MBA']);
     const mergedMap = new Map<string, Department>();
-    for (const d of [...localDepts, ...remoteDepts]) {
-      const key = d.id || d.code.toUpperCase();
-      mergedMap.set(key, d);
+
+    // Seed defaults first (CSE, ECE, EEE, MECH, CIVIL, BS&H, MBA)
+    for (const d of INITIAL_DEPARTMENTS) {
+      mergedMap.set(d.code.toUpperCase(), d);
     }
+
+    // Merge existing local and remote if they match valid codes
+    for (const d of [...localDepts, ...remoteDepts]) {
+      const codeUpper = d.code ? d.code.toUpperCase().replace(/\s+/g, '') : '';
+      const isBsh = codeUpper === 'BS&H' || codeUpper === 'BSH' || codeUpper === 'H&S';
+      const normalizedCode = isBsh ? 'BS&H' : codeUpper;
+
+      if (VALID_DEPT_CODES.has(normalizedCode)) {
+        const existing = mergedMap.get(normalizedCode) || d;
+        mergedMap.set(normalizedCode, {
+          ...existing,
+          ...d,
+          code: normalizedCode,
+          name: normalizedCode === 'BS&H' ? 'Basic Sciences and Humanities' : (d.name || existing.name),
+          id: normalizedCode === 'BS&H' ? 'dept_bsh' : (d.id || existing.id),
+        });
+      }
+    }
+
     const list = Array.from(mergedMap.values());
     saveLocal(KEYS.DEPARTMENTS, list);
     return list;
