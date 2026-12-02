@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   FileSpreadsheet,
   Settings,
-  Bell,
   Building,
   History,
   ShieldAlert,
@@ -52,7 +51,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           { id: 'syllabus', label: 'Syllabus & NAAC Tracker', icon: Award },
           { id: 'timings', label: 'College Timings & Calendar', icon: Clock },
           { id: 'reports', label: 'Consolidated Reports', icon: FileSpreadsheet },
-          { id: 'announcements', label: 'Announcements', icon: Bell },
           { id: 'audit', label: 'Audit Trail Logs', icon: ShieldAlert },
           { id: 'settings', label: 'College Settings', icon: Settings },
         ];
@@ -68,7 +66,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           { id: 'syllabus', label: 'Syllabus & CO Coverage', icon: Award },
           { id: 'leaves', label: 'Leave & OD Approvals', icon: CalendarOff },
           { id: 'reports', label: 'Department Reports', icon: FileSpreadsheet },
-          { id: 'announcements', label: 'Announcements', icon: Bell },
         ];
       case 'faculty':
       default:
@@ -81,7 +78,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           { id: 'syllabus', label: 'Syllabus & CO Tracker', icon: Award },
           { id: 'history', label: 'Register History & Remarks', icon: History },
           { id: 'reports', label: 'My Activity Reports', icon: FileSpreadsheet },
-          { id: 'announcements', label: 'Announcements', icon: Bell },
           { id: 'profile', label: 'My Profile', icon: Users },
         ];
     }

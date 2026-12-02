@@ -5,10 +5,8 @@ import {
   TimetableEntry,
   Holiday,
   LeaveRecord,
-  Announcement,
   AuditLog,
   CollegeSettings,
-  NotificationItem,
   Substitution,
 } from '@/types';
 import {
@@ -45,9 +43,7 @@ const KEYS = {
   LEAVES: 'giits_leaves',
   SUBSTITUTIONS: 'giits_substitutions',
   SYLLABUS: 'giits_syllabus',
-  ANNOUNCEMENTS: 'giits_announcements',
   AUDIT_LOGS: 'giits_audit_logs',
-  NOTIFICATIONS: 'giits_notifications',
   OFFLINE_QUEUE: 'giits_offline_queue',
 };
 
@@ -61,7 +57,8 @@ if (typeof window !== 'undefined') {
       localStorage.removeItem(KEYS.DAILY_LOGS);
       localStorage.removeItem(KEYS.TIMETABLES);
       localStorage.removeItem(KEYS.LEAVES);
-      localStorage.removeItem(KEYS.ANNOUNCEMENTS);
+      localStorage.removeItem('giits_announcements');
+      localStorage.removeItem('giits_notifications');
       localStorage.removeItem('giits_auth_user');
       localStorage.setItem('giits_data_version', DATA_VERSION);
     }
@@ -561,13 +558,6 @@ export class StorageService {
         affectedRecordId: logId,
         reason: reason || 'Standard daily register submission',
       });
-      // Notify HOD
-      await this.addNotification({
-        userId: log.departmentId, // broadcasts to dept HODs
-        title: 'New Register Submitted',
-        message: `${log.facultyName} submitted daily register for ${log.date}.`,
-        type: 'submission',
-      });
     } else if (action === 'approve') {
       log.submissionStatus = 'approved';
       log.reviewedBy = actor.uid;
@@ -581,13 +571,6 @@ export class StorageService {
         action: 'APPROVE_DAILY_REGISTER',
         affectedRecordId: logId,
         reason: remarks,
-      });
-      // Notify Faculty
-      await this.addNotification({
-        userId: log.facultyId,
-        title: 'Register Approved',
-        message: `Your activity register for ${log.date} has been approved by ${actor.fullName}.`,
-        type: 'approval',
       });
     } else if (action === 'return') {
       log.submissionStatus = 'returned_for_correction';
@@ -603,13 +586,6 @@ export class StorageService {
         action: 'RETURN_DAILY_REGISTER',
         affectedRecordId: logId,
         reason: remarks,
-      });
-      // Notify Faculty
-      await this.addNotification({
-        userId: log.facultyId,
-        title: 'Register Returned for Correction',
-        message: `Your register for ${log.date} was returned: ${remarks}`,
-        type: 'return',
       });
     } else if (action === 'reopen') {
       log.submissionStatus = 'under_review';
@@ -776,53 +752,6 @@ export class StorageService {
     });
   }
 
-  // --- Announcements ---
-  static async getAnnouncements(departmentId?: string): Promise<Announcement[]> {
-    let list = loadLocal<Announcement[]>(KEYS.ANNOUNCEMENTS, [
-      {
-        id: 'ann_1',
-        title: 'NAAC Peer Team Visit - Documentation Review',
-        content: 'All faculty members and HODs are requested to ensure all daily activity logs and course files are updated up to date for internal academic audit.',
-        type: 'college',
-        priority: 'urgent',
-        createdBy: 'user_principal',
-        authorName: 'Dr. K. Satyanarayana (Principal)',
-        authorRole: 'principal',
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'ann_2',
-        title: 'Submission Deadline Reminder (03:55 PM)',
-        content: 'Please submit your daily activity registers promptly after 03:55 PM daily. Late submissions require justification.',
-        type: 'college',
-        priority: 'normal',
-        createdBy: 'user_principal',
-        authorName: 'Academic Office',
-        authorRole: 'principal',
-        createdAt: new Date(Date.now() - 86400000).toISOString(),
-      },
-    ]);
-    if (departmentId) {
-      list = list.filter((a) => a.type === 'college' || a.departmentId === departmentId);
-    }
-    return list;
-  }
-
-  static async saveAnnouncement(ann: Announcement, actingUserId: string): Promise<void> {
-    const list = await this.getAnnouncements();
-    list.unshift(ann);
-    saveLocal(KEYS.ANNOUNCEMENTS, list);
-
-    await this.addAuditLog({
-      userId: actingUserId,
-      userName: ann.authorName,
-      userRole: ann.authorRole,
-      action: 'PUBLISH_ANNOUNCEMENT',
-      affectedRecordId: ann.id,
-      updatedValue: ann.title,
-    });
-  }
-
   // --- Audit Trail ---
   static async getAuditLogs(): Promise<AuditLog[]> {
     return loadLocal<AuditLog[]>(KEYS.AUDIT_LOGS, [
@@ -901,15 +830,6 @@ export class StorageService {
       }
     }
 
-    if (sub.status === 'assigned') {
-      await this.addNotification({
-        userId: sub.substituteFacultyId,
-        title: 'Class Substitution Assigned',
-        message: `You have been assigned to cover Period ${sub.periodNumber} (${sub.subjectName} - ${sub.section}) for ${sub.originalFacultyName} on ${sub.date}.`,
-        type: 'substitution',
-      });
-    }
-
     if (actor) {
       await this.addAuditLog({
         userId: actor.uid,
@@ -931,44 +851,6 @@ export class StorageService {
     saveLocal(KEYS.SYLLABUS, items);
   }
 
-  // --- Notifications ---
-  static async getNotifications(
-    userId?: string,
-    departmentId?: string,
-    role?: string
-  ): Promise<NotificationItem[]> {
-    if (!userId) return [];
-    const list = loadLocal<NotificationItem[]>(KEYS.NOTIFICATIONS, []);
-    return list.filter(
-      (n) =>
-        n.userId === userId ||
-        n.userId === 'all' ||
-        (role === 'hod' && departmentId && n.userId === departmentId)
-    );
-  }
-
-  static async addNotification(notif: Omit<NotificationItem, 'id' | 'createdAt' | 'isRead'>): Promise<void> {
-    const list = loadLocal<NotificationItem[]>(KEYS.NOTIFICATIONS, []);
-    const item: NotificationItem = {
-      ...notif,
-      id: 'notif_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      createdAt: new Date().toISOString(),
-      isRead: false,
-    };
-    list.unshift(item);
-    if (list.length > 100) list.pop();
-    saveLocal(KEYS.NOTIFICATIONS, list);
-  }
-
-  static async markNotificationRead(id: string): Promise<void> {
-    const list = loadLocal<NotificationItem[]>(KEYS.NOTIFICATIONS, []);
-    const found = list.find((n) => n.id === id);
-    if (found) {
-      found.isRead = true;
-      saveLocal(KEYS.NOTIFICATIONS, list);
-    }
-  }
-
   // Reset to sample initial state
   static resetDemoData(): void {
     localStorage.removeItem(KEYS.SETTINGS);
@@ -980,9 +862,9 @@ export class StorageService {
     localStorage.removeItem(KEYS.LEAVES);
     localStorage.removeItem(KEYS.SUBSTITUTIONS);
     localStorage.removeItem(KEYS.SYLLABUS);
-    localStorage.removeItem(KEYS.ANNOUNCEMENTS);
     localStorage.removeItem(KEYS.AUDIT_LOGS);
-    localStorage.removeItem(KEYS.NOTIFICATIONS);
+    localStorage.removeItem('giits_announcements');
+    localStorage.removeItem('giits_notifications');
     window.location.reload();
   }
 }

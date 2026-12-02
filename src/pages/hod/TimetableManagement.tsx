@@ -162,16 +162,9 @@ export const TimetableManagement: React.FC = () => {
       createdAt: new Date().toISOString(),
     };
 
+    await StorageService.saveSubstitution(sub, currentUser || undefined);
     setSubstitutions((prev) => [sub, ...prev]);
     setSubModalOpen(false);
-    // Notification for substitute faculty
-    await StorageService.addNotification({
-      userId: subTargetFacultyId,
-      title: `Substitution Assigned (Period ${subPeriod})`,
-      message: `You have been allocated a substitution class for ${origFaculty?.fullName} in Period ${subPeriod}. Reason: ${subReason}`,
-      type: 'substitution',
-    });
-    alert('Substitution class assigned successfully! Notification sent to substitute faculty.');
   };
 
   const dayEntries = entries.filter((e) => e.day.toLowerCase() === activeDay.toLowerCase());

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Header } from '@/components/Header';
 import { Sidebar } from '@/components/Sidebar';
 import { MobileNav } from '@/components/MobileNav';
-import { NotificationModal } from '@/components/NotificationModal';
 import { MoreMenuModal } from '@/components/MoreMenuModal';
 import { PeriodCountdownTimer } from '@/components/PeriodCountdownTimer';
 
@@ -14,15 +13,12 @@ interface AppLayoutProps {
 
 export const AppLayout: React.FC<AppLayoutProps> = ({ currentTab, onSelectTab, children }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
   return (
     <div className="h-screen flex flex-col bg-[#F8FAFC] print:h-auto print:bg-white">
       {/* Sticky Header */}
-      <Header
-        onOpenNotifications={() => setIsNotificationsOpen(true)}
-      />
+      <Header />
 
       {/* Main Container */}
       <div className="flex-1 flex overflow-hidden print:overflow-visible">
@@ -51,12 +47,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ currentTab, onSelectTab, c
         currentTab={currentTab}
         onSelectTab={onSelectTab}
         onOpenMoreMenu={() => setIsMoreMenuOpen(true)}
-      />
-
-      {/* Notification Modal */}
-      <NotificationModal
-        isOpen={isNotificationsOpen}
-        onClose={() => setIsNotificationsOpen(false)}
       />
 
       {/* More Options Modal */}

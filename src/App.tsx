@@ -71,9 +71,6 @@ const CollegeSettingsPage = lazy(() =>
 const ReportsPage = lazy(() =>
   import('@/pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage }))
 );
-const AnnouncementsPage = lazy(() =>
-  import('@/pages/announcements/AnnouncementsPage').then((m) => ({ default: m.AnnouncementsPage }))
-);
 const SyllabusCoveragePage = lazy(() =>
   import('@/pages/analytics/SyllabusCoveragePage').then((m) => ({
     default: m.SyllabusCoveragePage,
@@ -180,8 +177,6 @@ export const App: React.FC = () => {
           return <CollegeTimingsSettings />;
         case 'reports':
           return <ReportsPage />;
-        case 'announcements':
-          return <AnnouncementsPage />;
         case 'audit':
           return <AuditLogViewer />;
         case 'settings':
@@ -228,8 +223,6 @@ export const App: React.FC = () => {
           return <LeaveManagement />;
         case 'reports':
           return <ReportsPage />;
-        case 'announcements':
-          return <AnnouncementsPage />;
         default:
           return (
             <HodDashboard
@@ -263,8 +256,6 @@ export const App: React.FC = () => {
         return <FacultyHistory />;
       case 'reports':
         return <ReportsPage />;
-      case 'announcements':
-        return <AnnouncementsPage />;
       case 'profile':
         return <FacultyProfile />;
       default:

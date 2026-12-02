@@ -3,7 +3,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useCollege } from '@/contexts/CollegeContext';
 import { getKolkataTime } from '@/utils/timings';
 import {
-  Bell,
   Clock,
   Wifi,
   WifiOff,
@@ -42,16 +41,10 @@ const LiveISTClock: React.FC = () => {
   return <span>{timeStr} IST</span>;
 };
 
-interface HeaderProps {
-  onOpenNotifications: () => void;
-}
-
-export const Header: React.FC<HeaderProps> = ({ onOpenNotifications }) => {
+export const Header: React.FC = () => {
   const { currentUser, role, logout } = useAuth();
-  const { settings, isOnline, notifications } = useCollege();
+  const { settings, isOnline } = useCollege();
   const [profileDropdown, setProfileDropdown] = useState(false);
-
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   const roleBadgeColor = {
     principal: 'bg-amber-100 text-amber-800 border-amber-300',
@@ -134,20 +127,6 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNotifications }) => {
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {/* Institutional Campus Presence Verification */}
           <CampusPresenceBadge />
-
-          {/* Notifications button */}
-          <button
-            onClick={onOpenNotifications}
-            className="relative p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
-            aria-label="View notifications"
-          >
-            <Bell className="w-4 h-4" />
-            {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[1rem] h-4 px-1 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center animate-pulse">
-                {unreadCount > 99 ? '99+' : unreadCount}
-              </span>
-            )}
-          </button>
 
           {/* Profile Dropdown */}
           <div className="relative">

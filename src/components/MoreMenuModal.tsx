@@ -7,7 +7,6 @@ import {
   Clock,
   FileSpreadsheet,
   Settings,
-  Bell,
   ShieldAlert,
   ClipboardList,
   UserCheck,
@@ -58,7 +57,6 @@ export const MoreMenuModal: React.FC<MoreMenuModalProps> = ({
           { id: 'leaves', label: 'Leave & OD Sanctions', icon: CalendarOff },
           { id: 'syllabus', label: 'Syllabus & NAAC CO Tracker', icon: Award },
           { id: 'timings', label: 'College Timings & Calendar', icon: Clock },
-          { id: 'announcements', label: 'College Announcements', icon: Bell },
           { id: 'audit', label: 'Audit Trail Logs', icon: ShieldAlert },
           { id: 'settings', label: 'Institution Settings & Branding', icon: Settings },
         ];
@@ -70,7 +68,6 @@ export const MoreMenuModal: React.FC<MoreMenuModalProps> = ({
           { id: 'syllabus', label: 'Syllabus & CO Coverage', icon: Award },
           { id: 'timetables', label: 'Faculty Timetable & Allocations', icon: Calendar },
           { id: 'leaves', label: 'Department Leave & OD Records', icon: CalendarOff },
-          { id: 'announcements', label: 'Department Announcements', icon: Bell },
         ];
       case 'faculty':
       default:
@@ -79,7 +76,6 @@ export const MoreMenuModal: React.FC<MoreMenuModalProps> = ({
           { id: 'substitutions', label: 'Substitution Requests', icon: UserCheck },
           { id: 'syllabus', label: 'Syllabus & Course Outcomes', icon: Award },
           { id: 'reports', label: 'Download My Activity Reports', icon: FileSpreadsheet },
-          { id: 'announcements', label: 'Announcements', icon: Bell },
           { id: 'profile', label: 'My Profile & Password', icon: Users },
         ];
     }
