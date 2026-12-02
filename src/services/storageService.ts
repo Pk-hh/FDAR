@@ -302,6 +302,13 @@ export class StorageService {
     return users.find((u) => u.uid === uid) || null;
   }
 
+  static async getUserByEmail(email: string): Promise<User | null> {
+    const clean = email.trim().toLowerCase();
+    if (!clean) return null;
+    const users = await this.getUsers();
+    return users.find((u) => u.email?.trim().toLowerCase() === clean) || null;
+  }
+
   static async saveUser(user: User, actingUserId: string): Promise<void> {
     const list = await this.getUsers();
     const cleanEmail = user.email ? user.email.toLowerCase().trim() : '';
