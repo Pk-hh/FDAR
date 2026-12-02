@@ -12,7 +12,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
     navigator.serviceWorker
       .register('/sw.js')
       .then((registration) => {
-        console.log('[PWA] ServiceWorker registered with scope:', registration.scope);
+        registration.update().catch(() => {});
       })
       .catch((error) => {
         console.error('[PWA] ServiceWorker registration failed:', error);
