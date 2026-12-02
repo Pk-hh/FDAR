@@ -281,17 +281,20 @@ export class StorageService {
     // Merge remote and local users deduplicated strictly by email / employeeId / uid
     const mergedMap = new Map<string, User>();
     for (const rawUser of [...localUsers, ...remoteUsers]) {
-      // Migrate legacy default Principal credentials to principal@giits.in
-      const u: User =
+      // Migrate legacy Principal credentials to principal@giits.in / Principal@6E
+      const normalizedEmail = rawUser.email?.toLowerCase().trim();
+      const shouldMigratePrincipal =
         rawUser.role === 'principal' &&
-        rawUser.email?.toLowerCase().trim() === 'pradeep4045t7@gmail.com'
-          ? {
-              ...rawUser,
-              email: 'principal@giits.in',
-              password: 'Principal@giits',
-              initialPassword: 'Principal@giits',
-            }
-          : rawUser;
+        (normalizedEmail === 'pradeep4045t7@gmail.com' ||
+          (normalizedEmail === 'principal@giits.in' && rawUser.password === 'Principal@giits'));
+      const u: User = shouldMigratePrincipal
+        ? {
+            ...rawUser,
+            email: 'principal@giits.in',
+            password: 'Principal@6E',
+            initialPassword: 'Principal@6E',
+          }
+        : rawUser;
       const emailKey = u.email ? u.email.toLowerCase().trim() : '';
       const empKey = u.employeeId ? u.employeeId.trim().toLowerCase() : '';
       const key = emailKey || empKey || u.uid;

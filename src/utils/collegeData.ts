@@ -134,8 +134,8 @@ export const INITIAL_USERS: User[] = [
     isActive: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    password: 'Principal@giits',
-    initialPassword: 'Principal@giits',
+    password: 'Principal@6E',
+    initialPassword: 'Principal@6E',
   },
 ];
 

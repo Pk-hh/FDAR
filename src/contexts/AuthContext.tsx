@@ -24,7 +24,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const AUTH_USER_KEY = 'giits_active_user_uid';
 const PRINCIPAL_EMAIL = 'principal@giits.in';
-const PRINCIPAL_PASSWORD = 'Principal@giits';
+const PRINCIPAL_PASSWORD = 'Principal@6E';
 
 function createDefaultPrincipal(uid: string): User {
   return {
@@ -190,8 +190,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               const createdCred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
               fbUid = createdCred.user.uid;
               fbAuthSuccess = true;
-            } catch (createErr) {
-              console.warn('Could not auto-create Principal in Firebase Auth:', createErr);
+            } catch (createErr: any) {
+              if (createErr?.code === 'auth/email-already-in-use') {
+                try {
+                  const legacyCred = await signInWithEmailAndPassword(auth, cleanEmail, 'Principal@giits');
+                  const { updatePassword: fbUpdatePassword } = await import('firebase/auth');
+                  await fbUpdatePassword(legacyCred.user, PRINCIPAL_PASSWORD);
+                  fbUid = legacyCred.user.uid;
+                  fbAuthSuccess = true;
+                } catch (syncErr) {
+                  console.warn('Could not sync existing Principal password in Firebase Auth:', syncErr);
+                }
+              } else {
+                console.warn('Could not auto-create Principal in Firebase Auth:', createErr);
+              }
             }
           } else {
             const matchedUser = await StorageService.getUserByEmail(cleanEmail);
