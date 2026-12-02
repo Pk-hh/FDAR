@@ -72,8 +72,8 @@ export const FacultyManagement: React.FC = () => {
     mobileNumber: '',
     dateOfJoining: new Date().toISOString().split('T')[0],
     employmentStatus: 'Regular' as User['employmentStatus'],
-    assignedSubjects: 'Database Management Systems, Web Technologies',
-    assignedClasses: 'III-CSE-A, II-CSE-B',
+    assignedSubjects: '',
+    assignedClasses: '',
     initialPassword: '',
   };
 
@@ -264,9 +264,14 @@ export const FacultyManagement: React.FC = () => {
 
       await StorageService.saveUser(userToSave, currentUser.uid);
 
-      // Sync 5-unit syllabus records & completed units for all assigned subjects
+      // Sync 5-unit syllabus records & completed units for all assigned subjects (and drop removed ones)
       const currentSyllabus = await StorageService.getSyllabusData();
-      const nextSyllabus = [...currentSyllabus];
+      const assignedLower = new Set(userToSave.assignedSubjects.map((s) => s.toLowerCase().trim()));
+      const nextSyllabus = currentSyllabus.filter(
+        (s) =>
+          Boolean(s.facultyId) &&
+          (s.facultyId !== userToSave.uid || assignedLower.has(s.subjectName.toLowerCase().trim()))
+      );
       for (const subj of userToSave.assignedSubjects) {
         const completedTarget = subjectCompletedUnits[subj] ?? 0;
         const idx = nextSyllabus.findIndex(

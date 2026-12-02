@@ -4,7 +4,6 @@ import { useCollege } from '@/contexts/CollegeContext';
 import { useToast } from '@/components/ToastProvider';
 import { StorageService } from '@/services/storageService';
 import {
-  INITIAL_SYLLABUS_DATA,
   SubjectSyllabus,
   createDefaultFiveUnitSyllabus,
   getCompletedUnitsCount,
@@ -26,10 +25,10 @@ import {
 
 export const SyllabusCoveragePage: React.FC = () => {
   const { currentUser, role } = useAuth();
-  const { departments, users, dailyLogs } = useCollege();
+  const { departments, users, dailyLogs, refreshAll } = useCollege();
   const toast = useToast();
 
-  const [syllabusList, setSyllabusList] = useState<SubjectSyllabus[]>(INITIAL_SYLLABUS_DATA);
+  const [syllabusList, setSyllabusList] = useState<SubjectSyllabus[]>([]);
   const [expandedSubject, setExpandedSubject] = useState<string>('');
   const [selectedDept, setSelectedDept] = useState<string>(
     role === 'principal' ? 'all' : currentUser?.departmentId || 'all'
@@ -48,17 +47,16 @@ export const SyllabusCoveragePage: React.FC = () => {
   const isFaculty = role === 'faculty';
   const isPrincipal = role === 'principal';
 
-  // Auto-sync 5-unit syllabi for all faculty assignedSubjects on mount / user changes
+  // Auto-sync 5-unit syllabi strictly for faculty assignedSubjects
   useEffect(() => {
     let mounted = true;
     async function loadAndSync() {
-      const synced =
-        users.length > 0
-          ? await StorageService.syncSyllabusForUsers(users)
-          : await StorageService.getSyllabusData();
-      if (mounted && synced.length > 0) {
+      const synced = await StorageService.syncSyllabusForUsers(users);
+      if (mounted) {
         setSyllabusList(synced);
-        setExpandedSubject((prev) => prev || synced[0].id || synced[0].subjectCode);
+        if (synced.length > 0) {
+          setExpandedSubject((prev) => prev || synced[0].id || synced[0].subjectCode);
+        }
       }
     }
     loadAndSync();
@@ -87,26 +85,12 @@ export const SyllabusCoveragePage: React.FC = () => {
 
   const filtered = useMemo(() => {
     return syllabusList.filter((s) => {
+      if (!s.facultyId) return false;
       if (selectedDept !== 'all' && s.departmentId !== selectedDept) return false;
-      if (selectedFacultyId !== 'all') {
-        if (s.facultyId) {
-          if (s.facultyId !== selectedFacultyId) return false;
-        } else {
-          // Template subjects without facultyId only show when viewing "All" or if matching assigned subject
-          const assigned = currentUser?.assignedSubjects || [];
-          if (isFaculty && assigned.length > 0) {
-            return assigned.some(
-              (sub) =>
-                sub.toLowerCase().includes(s.subjectName.toLowerCase()) ||
-                s.subjectName.toLowerCase().includes(sub.toLowerCase())
-            );
-          }
-          if (isFaculty) return false;
-        }
-      }
+      if (selectedFacultyId !== 'all' && s.facultyId !== selectedFacultyId) return false;
       return true;
     });
-  }, [syllabusList, selectedDept, selectedFacultyId, isFaculty, currentUser?.assignedSubjects]);
+  }, [syllabusList, selectedDept, selectedFacultyId]);
 
   // Summary metrics across filtered subjects
   const summaryStats = useMemo(() => {
@@ -205,10 +189,17 @@ export const SyllabusCoveragePage: React.FC = () => {
     const cleanName = newSubjectName.trim();
     if (!cleanName) return;
 
-    const assignedUser = users.find((u) => u.uid === newFacultyId) || currentUser;
-    const deptId = assignedUser?.departmentId || (selectedDept !== 'all' ? selectedDept : 'dept_cse');
-    const facId = assignedUser?.role !== 'principal' ? assignedUser?.uid : undefined;
-    const facName = assignedUser?.role !== 'principal' ? assignedUser?.fullName : undefined;
+    const assignedUser =
+      users.find((u) => u.uid === newFacultyId && u.role !== 'principal') ||
+      (currentUser?.role !== 'principal' ? currentUser : facultyOptions[0]);
+    if (!assignedUser || assignedUser.role === 'principal') {
+      toast.warning('Please select a faculty member to assign this subject to.');
+      return;
+    }
+
+    const deptId = assignedUser.departmentId || (selectedDept !== 'all' ? selectedDept : 'dept_cse');
+    const facId = assignedUser.uid;
+    const facName = assignedUser.fullName;
 
     const newEntry = createDefaultFiveUnitSyllabus(
       cleanName,
@@ -227,23 +218,22 @@ export const SyllabusCoveragePage: React.FC = () => {
     }
 
     // Also add to user's assignedSubjects if not present
-    if (assignedUser && assignedUser.role !== 'principal') {
-      const hasSubj = (assignedUser.assignedSubjects || []).some(
-        (sub) => sub.toLowerCase() === cleanName.toLowerCase()
+    const hasSubj = (assignedUser.assignedSubjects || []).some(
+      (sub) => sub.toLowerCase() === cleanName.toLowerCase()
+    );
+    if (!hasSubj) {
+      await StorageService.saveUser(
+        {
+          ...assignedUser,
+          assignedSubjects: [...(assignedUser.assignedSubjects || []), cleanName],
+        },
+        currentUser?.uid || assignedUser.uid
       );
-      if (!hasSubj) {
-        await StorageService.saveUser(
-          {
-            ...assignedUser,
-            assignedSubjects: [...(assignedUser.assignedSubjects || []), cleanName],
-          },
-          currentUser?.uid || assignedUser.uid
-        );
-      }
     }
 
     const next = [newEntry, ...syllabusList];
     await persistSyllabus(next);
+    await refreshAll();
     setExpandedSubject(newKey);
     setAddModalOpen(false);
     setNewSubjectName('');
