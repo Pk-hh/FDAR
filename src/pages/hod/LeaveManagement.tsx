@@ -4,6 +4,7 @@ import { useCollege } from '@/contexts/CollegeContext';
 import { useToast } from '@/components/ToastProvider';
 import { StorageService } from '@/services/storageService';
 import { LeaveRecord, LeaveApprovalStatus } from '@/types';
+import { formatLeaveSessionLabel } from '@/utils/collegeData';
 import { LeaveCardModal } from '@/components/LeaveCardModal';
 import {
   CalendarOff,
@@ -73,12 +74,15 @@ export const LeaveManagement: React.FC = () => {
   // Form State for Application
   const [formFacultyId, setFormFacultyId] = useState('');
   const [formType, setFormType] = useState<
-    'Casual Leave' | 'Medical Leave' | 'On Duty' | 'Special Leave'
+    'Casual Leave' | 'Medical Leave' | 'On Duty' | 'Special Leave' | 'Permission'
   >('Casual Leave');
   const [formStartDate, setFormStartDate] = useState(timingState.dateKey);
   const [formEndDate, setFormEndDate] = useState(timingState.dateKey);
-  const [formIsHalfDay, setFormIsHalfDay] = useState(false);
+  const [formDurationMode, setFormDurationMode] = useState<
+    'full_day' | 'half_day' | '1_hour' | '2_hours' | '3_hours'
+  >('full_day');
   const [formHalfDaySession, setFormHalfDaySession] = useState<'forenoon' | 'afternoon'>('forenoon');
+  const [formPermissionTimeSlot, setFormPermissionTimeSlot] = useState('');
   const [formReason, setFormReason] = useState('');
   const [formSubstitution, setFormSubstitution] = useState('');
 
@@ -96,15 +100,19 @@ export const LeaveManagement: React.FC = () => {
     }
   }, [isFaculty, currentUser?.uid, deptFaculty, formFacultyId]);
 
-  // Keep end date >= start date and disable half-day on multi-day ranges
+  // Keep end date >= start date and restrict half-day / hourly permissions to single-day
   useEffect(() => {
+    if (formDurationMode.endsWith('hour') || formDurationMode.endsWith('hours')) {
+      if (formEndDate !== formStartDate) setFormEndDate(formStartDate);
+      return;
+    }
     if (formEndDate < formStartDate) {
       setFormEndDate(formStartDate);
     }
-    if (formStartDate !== formEndDate && formIsHalfDay) {
-      setFormIsHalfDay(false);
+    if (formStartDate !== formEndDate && formDurationMode === 'half_day') {
+      setFormDurationMode('full_day');
     }
-  }, [formStartDate, formEndDate, formIsHalfDay]);
+  }, [formStartDate, formEndDate, formDurationMode]);
 
   // Escape key closes open modals
   useEffect(() => {
@@ -228,6 +236,17 @@ export const LeaveManagement: React.FC = () => {
       initialStatus === 'approved' ? makeCardNo(uniqueId.slice(-6)) : undefined;
     const now = new Date().toISOString();
 
+    const permissionHoursValue: 1 | 2 | 3 | undefined =
+      formDurationMode === '1_hour'
+        ? 1
+        : formDurationMode === '2_hours'
+        ? 2
+        : formDurationMode === '3_hours'
+        ? 3
+        : undefined;
+    const isSingleDay = formStartDate === formEndDate || Boolean(permissionHoursValue);
+    const effectiveEndDate = permissionHoursValue ? formStartDate : formEndDate;
+
     const record: LeaveRecord = {
       id: uniqueId,
       facultyId: applicant.uid,
@@ -237,11 +256,13 @@ export const LeaveManagement: React.FC = () => {
       departmentId: applicant.departmentId,
       departmentName: dept?.name || applicant.departmentName || applicant.departmentId,
       startDate: formStartDate,
-      endDate: formEndDate,
+      endDate: effectiveEndDate,
       leaveType: formType,
-      isHalfDay: formStartDate === formEndDate ? formIsHalfDay : false,
+      isHalfDay: isSingleDay && formDurationMode === 'half_day',
       halfDaySession:
-        formStartDate === formEndDate && formIsHalfDay ? formHalfDaySession : undefined,
+        isSingleDay && formDurationMode === 'half_day' ? formHalfDaySession : undefined,
+      permissionHours: permissionHoursValue,
+      permissionTimeSlot: permissionHoursValue ? formPermissionTimeSlot.trim() || undefined : undefined,
       reason: formReason.trim(),
       substitutionArrangement: formSubstitution.trim() || undefined,
       approvalStatus: initialStatus,
@@ -271,7 +292,8 @@ export const LeaveManagement: React.FC = () => {
       setApplyModalOpen(false);
       setFormReason('');
       setFormSubstitution('');
-      setFormIsHalfDay(false);
+      setFormDurationMode('full_day');
+      setFormPermissionTimeSlot('');
       await loadLeaves();
       await refreshAll();
       toast.success(
@@ -725,9 +747,7 @@ export const LeaveManagement: React.FC = () => {
                           </span>
                         </td>
                         <td className="py-1.5 px-2 text-[11px]">
-                          {l.isHalfDay
-                            ? `Half Day (${l.halfDaySession?.toUpperCase() || 'FN'})`
-                            : 'Full Day'}
+                          {formatLeaveSessionLabel(l)}
                         </td>
                         <td className="py-1.5 px-2 text-slate-700 italic max-w-xs truncate">
                           {l.reason}
@@ -908,6 +928,7 @@ export const LeaveManagement: React.FC = () => {
             <option value="Casual Leave">Casual Leave</option>
             <option value="Medical Leave">Medical Leave</option>
             <option value="On Duty">On Duty (OD)</option>
+            <option value="Permission">Permission (1–3 Hrs)</option>
             <option value="Special Leave">Special Leave</option>
           </select>
 
@@ -977,6 +998,8 @@ export const LeaveManagement: React.FC = () => {
                         className={`px-2 py-0.5 rounded-lg font-bold text-[10px] shrink-0 ${
                           rec.leaveType === 'On Duty'
                             ? 'bg-purple-100 text-purple-800'
+                            : rec.leaveType === 'Permission'
+                            ? 'bg-indigo-100 text-indigo-800'
                             : 'bg-blue-100 text-blue-800'
                         }`}
                       >
@@ -984,6 +1007,9 @@ export const LeaveManagement: React.FC = () => {
                       </span>
                     </div>
 
+                    <div className="text-[11px] font-semibold text-slate-600">
+                      Duration: {formatLeaveSessionLabel(rec)}
+                    </div>
                     <p className="text-slate-700">{rec.reason}</p>
 
                     <div className="flex items-center justify-between gap-2 pt-1">
@@ -1155,14 +1181,16 @@ export const LeaveManagement: React.FC = () => {
                                 ? 'bg-purple-100 text-purple-800'
                                 : rec.leaveType === 'Medical Leave'
                                 ? 'bg-amber-100 text-amber-800'
+                                : rec.leaveType === 'Permission'
+                                ? 'bg-indigo-100 text-indigo-800'
                                 : 'bg-blue-100 text-blue-800'
                             }`}
                           >
                             {rec.leaveType}
                           </span>
-                          {rec.isHalfDay && (
-                            <span className="block text-[10px] text-slate-500 mt-0.5">
-                              Half Day ({rec.halfDaySession?.toUpperCase() || 'FN'})
+                          {(rec.isHalfDay || rec.permissionHours) && (
+                            <span className="block text-[10px] text-slate-500 mt-0.5 font-medium">
+                              {formatLeaveSessionLabel(rec)}
                             </span>
                           )}
                         </td>
@@ -1374,23 +1402,34 @@ export const LeaveManagement: React.FC = () => {
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Leave / Duty Category
+                  Leave / Permission / Duty Category
                 </label>
                 <select
                   value={formType}
-                  onChange={(e) => setFormType(e.target.value as any)}
+                  onChange={(e) => {
+                    const nextType = e.target.value as any;
+                    setFormType(nextType);
+                    if (nextType === 'Permission' && (formDurationMode === 'full_day' || formDurationMode === 'half_day')) {
+                      setFormDurationMode('1_hour');
+                    }
+                  }}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="Casual Leave">Casual Leave (CL)</option>
                   <option value="Medical Leave">Medical Leave (ML)</option>
                   <option value="On Duty">On Duty (OD) - Institutional / University Duty</option>
+                  <option value="Permission">Permission (1 Hr / 2 Hr / 3 Hr)</option>
                   <option value="Special Leave">Special Casual Leave</option>
                 </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">From Date</label>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    {formDurationMode.endsWith('hour') || formDurationMode.endsWith('hours')
+                      ? 'Permission Date'
+                      : 'From Date'}
+                  </label>
                   <input
                     type="date"
                     required
@@ -1405,31 +1444,47 @@ export const LeaveManagement: React.FC = () => {
                     type="date"
                     required
                     min={formStartDate}
+                    disabled={
+                      formDurationMode.endsWith('hour') || formDurationMode.endsWith('hours')
+                    }
                     value={formEndDate}
                     onChange={(e) => setFormEndDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-400"
                   />
                 </div>
               </div>
 
-              {/* Half Day Option (only for single-day applications) */}
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="halfday"
-                    disabled={formStartDate !== formEndDate}
-                    checked={formIsHalfDay}
-                    onChange={(e) => setFormIsHalfDay(e.target.checked)}
-                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:opacity-40"
-                  />
-                  <label htmlFor="halfday" className="font-semibold text-slate-700 cursor-pointer">
-                    Apply for Half-day session only (single-day)
-                  </label>
+              {/* Duration / Permission Hours Option */}
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5">
+                <label className="block font-semibold text-slate-700">
+                  Duration / Permission Hours
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'full_day', label: 'Full Day' },
+                    { id: 'half_day', label: 'Half Day', disabled: formStartDate !== formEndDate },
+                    { id: '1_hour', label: '1 Hr Permission' },
+                    { id: '2_hours', label: '2 Hrs Permission' },
+                    { id: '3_hours', label: '3 Hrs Permission' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={opt.disabled}
+                      onClick={() => setFormDurationMode(opt.id as any)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer disabled:opacity-40 ${
+                        formDurationMode === opt.id
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
 
-                {formIsHalfDay && formStartDate === formEndDate && (
-                  <div className="flex items-center gap-4 pl-6">
+                {formDurationMode === 'half_day' && formStartDate === formEndDate && (
+                  <div className="flex items-center gap-4 pt-1">
                     <label className="flex items-center gap-1.5 cursor-pointer">
                       <input
                         type="radio"
@@ -1450,6 +1505,23 @@ export const LeaveManagement: React.FC = () => {
                       />
                       <span>Afternoon (Periods 5 - 7)</span>
                     </label>
+                  </div>
+                )}
+
+                {(formDurationMode === '1_hour' ||
+                  formDurationMode === '2_hours' ||
+                  formDurationMode === '3_hours') && (
+                  <div className="pt-1">
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Permission Time Window (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 09:30 AM - 11:30 AM or 02:00 PM - 04:00 PM"
+                      value={formPermissionTimeSlot}
+                      onChange={(e) => setFormPermissionTimeSlot(e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                    />
                   </div>
                 )}
               </div>

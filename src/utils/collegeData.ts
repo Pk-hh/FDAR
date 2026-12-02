@@ -1,5 +1,16 @@
-import { Department, User, CollegeSettings, AcademicYear, TimetableEntry, DailyLog, Holiday } from '@/types';
+import { Department, User, CollegeSettings, AcademicYear, TimetableEntry, DailyLog, Holiday, LeaveRecord } from '@/types';
 import { DEFAULT_TIMINGS } from './timings';
+
+export function formatLeaveSessionLabel(rec: Pick<LeaveRecord, 'isHalfDay' | 'halfDaySession' | 'permissionHours' | 'permissionTimeSlot'>): string {
+  if (rec.permissionHours) {
+    const hrLabel = `${rec.permissionHours} Hr${rec.permissionHours > 1 ? 's' : ''} Permission`;
+    return rec.permissionTimeSlot ? `${hrLabel} (${rec.permissionTimeSlot})` : hrLabel;
+  }
+  if (rec.isHalfDay) {
+    return `Half Day (${rec.halfDaySession?.toUpperCase() || 'FN'})`;
+  }
+  return 'Full Day';
+}
 
 export const INITIAL_COLLEGE_SETTINGS: CollegeSettings = {
   collegeName: 'Gonna Institute of Information Technology and Sciences',

@@ -34,15 +34,18 @@ export const LeaveCardModal: React.FC<LeaveCardModalProps> = ({ leave, onClose }
   const deptName = leave.departmentName || dept?.name || leave.departmentId;
   const principalUser = users.find((u) => u.role === 'principal' && u.isActive);
 
-  // Calculate day difference cleanly
+  // Calculate day/hour duration cleanly
   const start = new Date(`${leave.startDate}T00:00:00`);
   const end = new Date(`${leave.endDate}T00:00:00`);
   const rawDays = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
   const diffDays = Number.isFinite(rawDays) && rawDays >= 1 ? rawDays : 1;
-  const durationText =
-    leave.isHalfDay && diffDays === 1
-      ? `0.5 Day (${leave.halfDaySession ? leave.halfDaySession.toUpperCase() : 'Half Day'})`
-      : `${diffDays} Day${diffDays > 1 ? 's' : ''}`;
+  const durationText = leave.permissionHours
+    ? `${leave.permissionHours} Hour${leave.permissionHours > 1 ? 's' : ''} Permission${
+        leave.permissionTimeSlot ? ` (${leave.permissionTimeSlot})` : ''
+      }`
+    : leave.isHalfDay && diffDays === 1
+    ? `0.5 Day (${leave.halfDaySession ? leave.halfDaySession.toUpperCase() : 'Half Day'})`
+    : `${diffDays} Day${diffDays > 1 ? 's' : ''}`;
 
   const cardRefNo =
     leave.leaveCardNo ||

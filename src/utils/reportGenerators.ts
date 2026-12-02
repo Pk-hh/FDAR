@@ -1,4 +1,5 @@
 import type { DailyLog, CollegeSettings, LeaveRecord } from '@/types';
+import { formatLeaveSessionLabel } from './collegeData';
 
 const DEFAULT_COLLEGE_NAME = 'Gonna Institute of Information Technology and Sciences';
 const DEFAULT_TAGLINE = 'Approved by AICTE, Affiliated to JNTUGV | Visakhapatnam, Andhra Pradesh';
@@ -612,7 +613,7 @@ export async function exportDailyLeaveODReportPDF(
           `${rec.facultyName}\n(${rec.employeeId || 'FAC'})`,
           rec.departmentName?.split(' ')[0] || rec.departmentId,
           rec.leaveType,
-          rec.isHalfDay ? `Half Day (${rec.halfDaySession?.toUpperCase() || 'FN'})` : 'Full Day',
+          formatLeaveSessionLabel(rec),
           rec.reason || '-',
           rec.substitutionArrangement || 'Not specified',
           rec.approvalStatus === 'approved'
@@ -760,9 +761,7 @@ export async function exportDailyLeaveODReportExcel(
     leaves.forEach((rec, idx) => {
       const dateStr =
         rec.startDate === rec.endDate ? rec.startDate : `${rec.startDate} to ${rec.endDate}`;
-      const sessionStr = rec.isHalfDay
-        ? `${dateStr} (Half Day ${rec.halfDaySession?.toUpperCase() || 'FN'})`
-        : `${dateStr} (Full Day)`;
+      const sessionStr = `${dateStr} (${formatLeaveSessionLabel(rec)})`;
       const row = worksheet.addRow([
         idx + 1,
         rec.facultyName,

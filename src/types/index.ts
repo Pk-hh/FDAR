@@ -242,9 +242,11 @@ export interface LeaveRecord {
   departmentName?: string;
   startDate: string; // YYYY-MM-DD
   endDate: string;   // YYYY-MM-DD
-  leaveType: 'Casual Leave' | 'Medical Leave' | 'On Duty' | 'Special Leave';
+  leaveType: 'Casual Leave' | 'Medical Leave' | 'On Duty' | 'Special Leave' | 'Permission';
   isHalfDay: boolean;
   halfDaySession?: 'forenoon' | 'afternoon';
+  permissionHours?: 1 | 2 | 3;
+  permissionTimeSlot?: string;
   periodSpecific?: number[]; // e.g. [1, 2]
   reason: string;
   substitutionArrangement?: string;
