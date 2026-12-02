@@ -396,6 +396,125 @@ export class StorageService {
     });
   }
 
+  private static async deleteFirestoreDocsMatching(
+    collectionName: string,
+    shouldDelete: (data: Record<string, any>) => boolean
+  ): Promise<void> {
+    if (!isFirebaseConfigured || !db) return;
+    try {
+      const snap = await getDocs(collection(db, collectionName));
+      const targets = snap.docs.filter((d) => shouldDelete(d.data()));
+      await Promise.allSettled(targets.map((d) => deleteDoc(doc(db!, collectionName, d.id))));
+    } catch (err) {
+      console.warn(`Firestore cleanup skipped for ${collectionName}:`, err);
+    }
+  }
+
+  static async deleteUserPermanently(
+    uid: string,
+    actingUserId: string,
+    reason?: string
+  ): Promise<User | null> {
+    const users = await this.getUsers();
+    const targetUser = users.find((u) => u.uid === uid);
+    if (!targetUser) return null;
+
+    if (targetUser.role === 'principal' || targetUser.uid === actingUserId) {
+      throw new Error('Principal or currently signed-in administrator account cannot be permanently deleted.');
+    }
+
+    const cleanEmail = targetUser.email?.trim().toLowerCase() || '';
+    const cleanEmpId = targetUser.employeeId?.trim().toLowerCase() || '';
+    const matchesTargetUser = (u: Partial<User>) =>
+      u.uid === uid ||
+      (cleanEmail !== '' && (u.email?.trim().toLowerCase() || '') === cleanEmail) ||
+      (cleanEmpId !== '' && (u.employeeId?.trim().toLowerCase() || '') === cleanEmpId);
+
+    // 1. Clean local storage collections
+    saveLocal(
+      KEYS.USERS,
+      users.filter((u) => !matchesTargetUser(u))
+    );
+    saveLocal(
+      KEYS.TIMETABLES,
+      loadLocal<TimetableEntry[]>(KEYS.TIMETABLES, []).filter((t) => t.facultyId !== uid)
+    );
+    saveLocal(
+      KEYS.DAILY_LOGS,
+      loadLocal<DailyLog[]>(KEYS.DAILY_LOGS, []).filter((l) => l.facultyId !== uid)
+    );
+    saveLocal(
+      KEYS.LEAVES,
+      loadLocal<LeaveRecord[]>(KEYS.LEAVES, []).filter((l) => l.facultyId !== uid)
+    );
+    saveLocal(
+      KEYS.SUBSTITUTIONS,
+      loadLocal<Substitution[]>(KEYS.SUBSTITUTIONS, []).filter(
+        (s) => s.originalFacultyId !== uid && s.substituteFacultyId !== uid
+      )
+    );
+    saveLocal(
+      KEYS.SYLLABUS,
+      loadLocal<SubjectSyllabus[]>(KEYS.SYLLABUS, []).filter((s) => s.facultyId !== uid)
+    );
+
+    const localDepts = loadLocal<Department[]>(KEYS.DEPARTMENTS, []);
+    const updatedDepts = localDepts.map((d) =>
+      d.hodId === uid ? { ...d, hodId: '', hodName: '', updatedAt: new Date().toISOString() } : d
+    );
+    saveLocal(KEYS.DEPARTMENTS, updatedDepts);
+
+    // 2. Clean Firestore documents
+    if (isFirebaseConfigured && db) {
+      try {
+        await deleteDoc(doc(db, 'users', uid));
+      } catch (err) {
+        console.warn('Firestore direct user delete error:', err);
+      }
+
+      await Promise.all([
+        this.deleteFirestoreDocsMatching('users', (d) => matchesTargetUser(d as Partial<User>)),
+        this.deleteFirestoreDocsMatching('timetables', (d) => d.facultyId === uid),
+        this.deleteFirestoreDocsMatching('dailyLogs', (d) => d.facultyId === uid),
+        this.deleteFirestoreDocsMatching('leaveRecords', (d) => d.facultyId === uid),
+        this.deleteFirestoreDocsMatching(
+          'substitutions',
+          (d) => d.originalFacultyId === uid || d.substituteFacultyId === uid
+        ),
+        this.deleteFirestoreDocsMatching('syllabus', (d) => d.facultyId === uid),
+      ]);
+
+      try {
+        const deptSnap = await getDocs(collection(db, 'departments'));
+        await Promise.allSettled(
+          deptSnap.docs
+            .filter((d) => d.data().hodId === uid)
+            .map((d) =>
+              setDoc(
+                doc(db!, 'departments', d.id),
+                { hodId: '', hodName: '', updatedAt: new Date().toISOString() },
+                { merge: true }
+              )
+            )
+        );
+      } catch (err) {
+        console.warn('Firestore department HOD unlink warning:', err);
+      }
+    }
+
+    await this.addAuditLog({
+      userId: actingUserId,
+      userName: 'Principal / Administrator',
+      userRole: 'principal',
+      action: 'PERMANENT_DELETE_FACULTY',
+      affectedRecordId: uid,
+      previousValue: `${targetUser.fullName} (${targetUser.employeeId}, ${targetUser.email})`,
+      reason: reason?.trim() || 'Permanently deleted by Principal / Admin',
+    });
+
+    return targetUser;
+  }
+
   // --- Daily Logs (Deterministic doc ID: facultyId_YYYY-MM-DD) ---
   static async getDailyLogs(filters?: {
     facultyId?: string;

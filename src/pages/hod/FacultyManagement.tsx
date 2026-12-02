@@ -87,6 +87,10 @@ export const FacultyManagement: React.FC = () => {
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [shareChannel, setShareChannel] = useState<'email' | 'whatsapp'>('email');
   const [omitPasswordInEmail, setOmitPasswordInEmail] = useState(false);
+  const [deleteTargetUser, setDeleteTargetUser] = useState<User | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteReason, setDeleteReason] = useState('');
+  const [isDeletingUser, setIsDeletingUser] = useState(false);
   const [syllabusList, setSyllabusList] = useState<SubjectSyllabus[]>([]);
   const [subjectCompletedUnits, setSubjectCompletedUnits] = useState<Record<string, number>>({});
 
@@ -352,6 +356,50 @@ export const FacultyManagement: React.FC = () => {
     await refreshAll();
   };
 
+  // Open Admin-only Permanent Delete Confirmation Modal
+  const handleOpenPermanentDelete = (user: User) => {
+    if (!isPrincipal) return;
+    setDeleteTargetUser(user);
+    setDeleteConfirmText('');
+    setDeleteReason('');
+  };
+
+  // Execute permanent deletion of faculty member & linked records
+  const handleConfirmPermanentDelete = async () => {
+    if (!currentUser || !isPrincipal || !deleteTargetUser) return;
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') return;
+
+    setIsDeletingUser(true);
+    try {
+      const removed = await StorageService.deleteUserPermanently(
+        deleteTargetUser.uid,
+        currentUser.uid,
+        deleteReason
+      );
+      const latestSyllabus = await StorageService.getSyllabusData();
+      setSyllabusList(latestSyllabus);
+      await refreshAll();
+
+      if (removed) {
+        setStatusMessage({
+          type: 'success',
+          text: `${removed.fullName} (${removed.employeeId}) and all linked records were permanently deleted.`,
+        });
+        setTimeout(() => setStatusMessage(null), 5000);
+      }
+      setDeleteTargetUser(null);
+      setDeleteConfirmText('');
+      setDeleteReason('');
+    } catch (err: any) {
+      setStatusMessage({
+        type: 'error',
+        text: err.message || 'Failed to delete faculty record.',
+      });
+    } finally {
+      setIsDeletingUser(false);
+    }
+  };
+
   // Bulk CSV Import
   const handleCsvImport = async () => {
     if (!currentUser || !csvInput.trim()) return;
@@ -595,13 +643,22 @@ export const FacultyManagement: React.FC = () => {
                       onClick={() => handleToggleActive(user)}
                       className={`p-1.5 rounded-lg ${
                         user.isActive
-                          ? 'bg-rose-50 hover:bg-rose-100 text-rose-700'
+                          ? 'bg-amber-50 hover:bg-amber-100 text-amber-700'
                           : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
                       }`}
                       title={user.isActive ? 'Deactivate Account' : 'Reactivate Account'}
                     >
                       {user.isActive ? <XCircle className="w-3.5 h-3.5" /> : <CheckCircle className="w-3.5 h-3.5" />}
                     </button>
+                    {isPrincipal && user.uid !== currentUser?.uid && (
+                      <button
+                        onClick={() => handleOpenPermanentDelete(user)}
+                        className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer"
+                        title="Permanently Delete Faculty (Admin Only)"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -1208,6 +1265,92 @@ export const FacultyManagement: React.FC = () => {
                 className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
               >
                 Import Faculty
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin-Only Permanent Delete Confirmation Modal */}
+      {isPrincipal && deleteTargetUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-rose-200 max-w-md w-full p-5 space-y-4 animate-in zoom-in-95 duration-150">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5 text-rose-700">
+                <div className="w-9 h-9 rounded-xl bg-rose-100 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-4.5 h-4.5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900">Delete Faculty Permanently</h3>
+                  <p className="text-[11px] text-slate-500">
+                    {deleteTargetUser.fullName} ({deleteTargetUser.employeeId})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteTargetUser(null)}
+                disabled={isDeletingUser}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-1.5">
+              <p className="font-bold">This action cannot be undone.</p>
+              <p className="text-[11px] leading-relaxed text-rose-800">
+                Deleting <strong>{deleteTargetUser.fullName}</strong> ({deleteTargetUser.email}) permanently removes their faculty account, timetable slots, 5-unit syllabus records, daily activity logs, and leave records. Use Deactivate instead if you need to keep historical records.
+              </p>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Reason (optional, saved to audit log)
+                </label>
+                <input
+                  type="text"
+                  value={deleteReason}
+                  onChange={(e) => setDeleteReason(e.target.value)}
+                  placeholder="e.g. Duplicate entry or resigned prior to joining"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Type <span className="font-mono text-rose-700">DELETE</span> to confirm
+                </label>
+                <input
+                  type="text"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder="DELETE"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setDeleteTargetUser(null)}
+                disabled={isDeletingUser}
+                className="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmPermanentDelete}
+                disabled={
+                  isDeletingUser || deleteConfirmText.trim().toUpperCase() !== 'DELETE'
+                }
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isDeletingUser ? 'Deleting...' : 'Delete Permanently'}</span>
               </button>
             </div>
           </div>
