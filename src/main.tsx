@@ -8,6 +8,16 @@ import './index.css';
 
 // Register PWA Service Worker for offline draft capabilities
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  let refreshing = false;
+  if (navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!refreshing) {
+        refreshing = true;
+        window.location.reload();
+      }
+    });
+  }
+
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('/sw.js')

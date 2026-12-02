@@ -1,4 +1,4 @@
-const CACHE_NAME = 'giits-fdar-v2';
+const CACHE_NAME = 'giits-fdar-v3';
 const PRECACHE_ASSETS = ['/manifest.webmanifest', '/logo.png'];
 
 self.addEventListener('install', (event) => {
@@ -43,7 +43,7 @@ self.addEventListener('fetch', (event) => {
 
   if (isNavigationOrHtml) {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-store' })
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
             const clone = networkResponse.clone();
