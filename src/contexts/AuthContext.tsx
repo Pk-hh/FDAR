@@ -23,13 +23,15 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const AUTH_USER_KEY = 'giits_active_user_uid';
+const PRINCIPAL_EMAIL = 'principal@giits.in';
+const PRINCIPAL_PASSWORD = 'Principal@giits';
 
 function createDefaultPrincipal(uid: string): User {
   return {
     uid,
     employeeId: 'GIITS-DIR-001',
     fullName: 'Dr P.S.N Murthy',
-    email: 'pradeep4045t7@gmail.com',
+    email: PRINCIPAL_EMAIL,
     role: 'principal',
     departmentId: '',
     departmentName: 'GIITS Administration',
@@ -43,8 +45,8 @@ function createDefaultPrincipal(uid: string): User {
     isActive: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    password: 'Pradeep@2005',
-    initialPassword: 'Pradeep@2005',
+    password: PRINCIPAL_PASSWORD,
+    initialPassword: PRINCIPAL_PASSWORD,
   };
 }
 
@@ -101,13 +103,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     user = migrated;
                   }
                 }
-                if (!user && fbUser.email?.toLowerCase() === 'pradeep4045t7@gmail.com') {
+                if (!user && fbUser.email?.toLowerCase() === PRINCIPAL_EMAIL) {
                   const defaultPrin = createDefaultPrincipal(fbUser.uid);
                   await StorageService.saveUser(defaultPrin, fbUser.uid);
                   user = defaultPrin;
                 } else if (
                   user &&
-                  fbUser.email?.toLowerCase() === 'pradeep4045t7@gmail.com' &&
+                  fbUser.email?.toLowerCase() === PRINCIPAL_EMAIL &&
                   user.fullName !== 'Dr P.S.N Murthy'
                 ) {
                   user = { ...user, fullName: 'Dr P.S.N Murthy' };
@@ -155,8 +157,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ): Promise<{ success: boolean; error?: string }> => {
     isAuthTransitionRef.current = true;
     const cleanEmail = email.trim().toLowerCase();
-    const isPrincipal = cleanEmail === 'pradeep4045t7@gmail.com';
-    const isPrincipalCorrectPass = password === 'Pradeep@2005';
+    const isPrincipal = cleanEmail === PRINCIPAL_EMAIL;
+    const isPrincipalCorrectPass = password === PRINCIPAL_PASSWORD;
 
     try {
       // Clear any stale Firebase user from a different account before signing in
@@ -248,13 +250,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return { success: false, error: 'Invalid password for Principal credentials.' };
         }
 
-        let principalUser = await StorageService.getUserByEmail('pradeep4045t7@gmail.com');
+        let principalUser = await StorageService.getUserByEmail(PRINCIPAL_EMAIL);
         if (!principalUser) {
           const defaultPrin = createDefaultPrincipal('user_principal_pradeep');
           await StorageService.saveUser(defaultPrin, 'user_principal_pradeep');
           principalUser = defaultPrin;
-        } else if (principalUser.fullName !== 'Dr P.S.N Murthy') {
-          principalUser = { ...principalUser, fullName: 'Dr P.S.N Murthy' };
+        } else if (
+          principalUser.fullName !== 'Dr P.S.N Murthy' ||
+          principalUser.password !== PRINCIPAL_PASSWORD
+        ) {
+          principalUser = {
+            ...principalUser,
+            email: PRINCIPAL_EMAIL,
+            fullName: 'Dr P.S.N Murthy',
+            password: PRINCIPAL_PASSWORD,
+            initialPassword: PRINCIPAL_PASSWORD,
+          };
           await StorageService.saveUser(principalUser, principalUser.uid);
         }
 

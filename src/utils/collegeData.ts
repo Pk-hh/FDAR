@@ -27,7 +27,7 @@ export const INITIAL_COLLEGE_SETTINGS: CollegeSettings = {
   campusLongitude: 83.2185,
   campusRadiusMeters: 1500,
   updatedAt: new Date().toISOString(),
-  updatedBy: 'pradeep4045t7@gmail.com',
+  updatedBy: 'principal@giits.in',
 };
 
 export const INITIAL_ACADEMIC_YEARS: AcademicYear[] = [
@@ -120,7 +120,7 @@ export const INITIAL_USERS: User[] = [
     uid: 'user_principal_pradeep',
     employeeId: 'GIITS-DIR-001',
     fullName: 'Dr P.S.N Murthy',
-    email: 'pradeep4045t7@gmail.com',
+    email: 'principal@giits.in',
     role: 'principal',
     departmentId: '',
     departmentName: 'GIITS Administration',
@@ -134,8 +134,8 @@ export const INITIAL_USERS: User[] = [
     isActive: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    password: 'Pradeep@2005',
-    initialPassword: 'Pradeep@2005',
+    password: 'Principal@giits',
+    initialPassword: 'Principal@giits',
   },
 ];
 
