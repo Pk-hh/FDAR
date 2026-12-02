@@ -17,7 +17,12 @@ import {
   INITIAL_TIMETABLES,
   generateInitialDailyLogs,
 } from '@/utils/collegeData';
-import { INITIAL_SYLLABUS_DATA, SubjectSyllabus } from '@/utils/syllabusData';
+import {
+  INITIAL_SYLLABUS_DATA,
+  SubjectSyllabus,
+  syncSyllabusListForUsers,
+  makeSyllabusId,
+} from '@/utils/syllabusData';
 import { db, isFirebaseConfigured } from '@/firebase/config';
 import {
   collection,
@@ -844,11 +849,54 @@ export class StorageService {
 
   // --- Syllabus Coverage ---
   static async getSyllabusData(): Promise<SubjectSyllabus[]> {
-    return loadLocal<SubjectSyllabus[]>(KEYS.SYLLABUS, INITIAL_SYLLABUS_DATA);
+    let list = loadLocal<SubjectSyllabus[]>(KEYS.SYLLABUS, INITIAL_SYLLABUS_DATA);
+    if (isFirebaseConfigured && db) {
+      try {
+        const snap = await getDocs(collection(db, 'syllabus'));
+        if (!snap.empty) {
+          const remote = snap.docs.map((d) => d.data() as SubjectSyllabus);
+          const mergedMap = new Map<string, SubjectSyllabus>();
+          for (const item of list) {
+            const key = item.id || makeSyllabusId(item.subjectName, item.facultyId);
+            mergedMap.set(key, item);
+          }
+          for (const item of remote) {
+            const key = item.id || makeSyllabusId(item.subjectName, item.facultyId);
+            mergedMap.set(key, item);
+          }
+          list = Array.from(mergedMap.values());
+          saveLocal(KEYS.SYLLABUS, list);
+        }
+      } catch (e) {
+        console.warn('Firestore syllabus read fallback to local:', e);
+      }
+    }
+    return list;
   }
 
   static async saveSyllabusData(items: SubjectSyllabus[]): Promise<void> {
     saveLocal(KEYS.SYLLABUS, items);
+    if (isFirebaseConfigured && db) {
+      try {
+        await Promise.all(
+          items.map((item) => {
+            const docId = item.id || makeSyllabusId(item.subjectName, item.facultyId);
+            return setDoc(doc(db!, 'syllabus', docId), { ...item, id: docId }, { merge: true });
+          })
+        );
+      } catch (e) {
+        console.warn('Firestore syllabus save fallback to local:', e);
+      }
+    }
+  }
+
+  static async syncSyllabusForUsers(users: User[]): Promise<SubjectSyllabus[]> {
+    const current = await this.getSyllabusData();
+    const { list, changed } = syncSyllabusListForUsers(users, current);
+    if (changed) {
+      await this.saveSyllabusData(list);
+    }
+    return list;
   }
 
   // Reset to sample initial state

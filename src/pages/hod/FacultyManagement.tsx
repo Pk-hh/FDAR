@@ -1,8 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCollege } from '@/contexts/CollegeContext';
 import { StorageService } from '@/services/storageService';
 import { User, Designation, UserRole } from '@/types';
+import {
+  SubjectSyllabus,
+  createDefaultFiveUnitSyllabus,
+  getCompletedUnitsCount,
+  isUnitCompleted,
+  makeSyllabusId,
+} from '@/utils/syllabusData';
 import {
   Users,
   UserPlus,
@@ -76,6 +83,18 @@ export const FacultyManagement: React.FC = () => {
   const [showModalPassword, setShowModalPassword] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [syllabusList, setSyllabusList] = useState<SubjectSyllabus[]>([]);
+  const [subjectCompletedUnits, setSubjectCompletedUnits] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    let mounted = true;
+    StorageService.getSyllabusData().then((data) => {
+      if (mounted) setSyllabusList(data);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [users.length]);
 
   // Filtered users list
   const filteredUsers = users.filter((u) => {
@@ -99,6 +118,7 @@ export const FacultyManagement: React.FC = () => {
       ...initialFormState,
       initialPassword: generateInitialPassword(),
     });
+    setSubjectCompletedUnits({});
     setShowFormPassword(true);
     setAddModalOpen(true);
   };
@@ -121,6 +141,18 @@ export const FacultyManagement: React.FC = () => {
       assignedClasses: user.assignedClasses?.join(', ') || '',
       initialPassword: user.password || user.initialPassword || generateInitialPassword(),
     });
+    const map: Record<string, number> = {};
+    (user.assignedSubjects || []).forEach((subj) => {
+      const match = syllabusList.find(
+        (s) =>
+          s.facultyId === user.uid &&
+          s.subjectName.toLowerCase().trim() === subj.toLowerCase().trim()
+      );
+      if (match) {
+        map[subj] = getCompletedUnitsCount(match);
+      }
+    });
+    setSubjectCompletedUnits(map);
     setShowFormPassword(false);
     setAddModalOpen(true);
   };
@@ -231,6 +263,52 @@ export const FacultyManagement: React.FC = () => {
       };
 
       await StorageService.saveUser(userToSave, currentUser.uid);
+
+      // Sync 5-unit syllabus records & completed units for all assigned subjects
+      const currentSyllabus = await StorageService.getSyllabusData();
+      const nextSyllabus = [...currentSyllabus];
+      for (const subj of userToSave.assignedSubjects) {
+        const completedTarget = subjectCompletedUnits[subj] ?? 0;
+        const idx = nextSyllabus.findIndex(
+          (s) =>
+            s.facultyId === userToSave.uid &&
+            s.subjectName.toLowerCase().trim() === subj.toLowerCase().trim()
+        );
+        if (idx >= 0) {
+          const existing = nextSyllabus[idx];
+          const updatedUnits = existing.units.map((u) => {
+            if (completedTarget === 0 && subjectCompletedUnits[subj] === undefined) {
+              return { ...u, isCompleted: isUnitCompleted(u) };
+            }
+            const shouldComplete = u.unitNumber <= completedTarget;
+            return {
+              ...u,
+              isCompleted: shouldComplete,
+              coveredCount: shouldComplete ? u.topicsCount : 0,
+            };
+          });
+          nextSyllabus[idx] = {
+            ...existing,
+            id: existing.id || makeSyllabusId(subj, userToSave.uid),
+            facultyName: userToSave.fullName,
+            departmentId: userToSave.departmentId,
+            totalUnits: 5,
+            units: updatedUnits,
+          };
+        } else {
+          nextSyllabus.push(
+            createDefaultFiveUnitSyllabus(
+              subj,
+              userToSave.departmentId,
+              userToSave.uid,
+              userToSave.fullName,
+              completedTarget
+            )
+          );
+        }
+      }
+      await StorageService.saveSyllabusData(nextSyllabus);
+      setSyllabusList(nextSyllabus);
 
       // If assigned as HOD by Principal, link to department
       if (chosenRole === 'hod' && dept) {
@@ -458,11 +536,23 @@ export const FacultyManagement: React.FC = () => {
                   </td>
                   <td className="py-3 px-4 max-w-xs">
                     <div className="flex flex-wrap gap-1">
-                      {(user.assignedSubjects || []).map((s) => (
-                        <span key={s} className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px]">
-                          {s}
-                        </span>
-                      ))}
+                      {(user.assignedSubjects || []).map((s) => {
+                        const syl = syllabusList.find(
+                          (item) =>
+                            item.facultyId === user.uid &&
+                            item.subjectName.toLowerCase().trim() === s.toLowerCase().trim()
+                        );
+                        const doneUnits = syl ? getCompletedUnitsCount(syl) : 0;
+                        return (
+                          <span
+                            key={s}
+                            className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-medium border border-blue-100"
+                            title={`${doneUnits} of 5 units completed`}
+                          >
+                            {s} ({doneUnits}/5U)
+                          </span>
+                        );
+                      })}
                     </div>
                   </td>
                   <td className="py-3 px-4">
@@ -661,6 +751,56 @@ export const FacultyManagement: React.FC = () => {
                     onChange={(e) => setFormData({ ...formData, assignedSubjects: e.target.value })}
                     className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
                   />
+
+                  {/* 5-Unit Syllabus & Completed Units Configuration */}
+                  {formData.assignedSubjects
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean).length > 0 && (
+                    <div className="mt-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-slate-700">
+                          5-Unit Syllabus &amp; Completed Units
+                        </span>
+                        <span className="text-[10px] text-slate-500">
+                          Auto-creates 5 units per subject
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {formData.assignedSubjects
+                          .split(',')
+                          .map((s) => s.trim())
+                          .filter(Boolean)
+                          .map((subj) => (
+                            <div
+                              key={subj}
+                              className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200"
+                            >
+                              <span className="font-semibold text-slate-800 text-[11px] truncate">
+                                {subj} (5 Units)
+                              </span>
+                              <select
+                                aria-label={`Completed units for ${subj}`}
+                                value={subjectCompletedUnits[subj] ?? 0}
+                                onChange={(e) =>
+                                  setSubjectCompletedUnits((prev) => ({
+                                    ...prev,
+                                    [subj]: Number(e.target.value),
+                                  }))
+                                }
+                                className="px-2 py-1 rounded border border-blue-200 bg-blue-50 text-blue-800 font-bold text-[11px]"
+                              >
+                                {[0, 1, 2, 3, 4, 5].map((u) => (
+                                  <option key={u} value={u}>
+                                    {u} / 5 Units Completed
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="sm:col-span-2">
