@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCollege } from '@/contexts/CollegeContext';
 import {
@@ -13,7 +13,9 @@ import {
   ShieldAlert,
   Download,
   AlertTriangle,
+  RotateCcw,
 } from 'lucide-react';
+import { CollegeLogo, DEFAULT_COLLEGE_LOGO } from '@/components/CollegeLogo';
 
 export const CollegeSettingsPage: React.FC = () => {
   const { currentUser } = useAuth();
@@ -37,6 +39,23 @@ export const CollegeSettingsPage: React.FC = () => {
   const [campusRadiusMeters, setCampusRadiusMeters] = useState<number>(settings?.campusRadiusMeters || 1500);
 
   const [saveSuccess, setSaveSuccess] = useState(false);
+
+  // Sync form state whenever settings load or update from Firestore
+  useEffect(() => {
+    if (!settings) return;
+    setCollegeName(settings.collegeName || '');
+    setCollegeCode(settings.collegeCode || '');
+    setTagline(settings.tagline || '');
+    setAddress(settings.address || '');
+    setAcademicYear(settings.academicYear || '2026-2027');
+    setCurrentSemester(settings.currentSemester || 'EVEN');
+    setReminderTime(settings.reminderTime || '16:00');
+    setLogoUrl(settings.logoUrl || DEFAULT_COLLEGE_LOGO);
+    setAttendanceWarningThreshold(settings.attendanceWarningThreshold || 75);
+    setCampusLatitude(settings.campusLatitude || 17.6868);
+    setCampusLongitude(settings.campusLongitude || 83.2185);
+    setCampusRadiusMeters(settings.campusRadiusMeters || 1500);
+  }, [settings]);
 
   // File upload reader for logo
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -158,37 +177,51 @@ export const CollegeSettingsPage: React.FC = () => {
           </p>
 
           <div className="flex flex-col sm:flex-row items-center gap-5 pt-2">
-            <div className="w-24 h-24 rounded-2xl bg-slate-900 text-white flex items-center justify-center font-bold text-xl border-2 border-slate-700 overflow-hidden shrink-0 p-1">
-              {logoUrl ? (
-                <img src={logoUrl} alt="College Logo" className="w-full h-full object-contain" />
-              ) : (
-                <span className="text-blue-400">GIITS</span>
-              )}
+            <div className="w-24 h-24 rounded-2xl bg-slate-50 flex items-center justify-center border-2 border-slate-200 overflow-hidden shrink-0 p-2 shadow-xs">
+              <CollegeLogo
+                src={logoUrl}
+                alt="College Logo"
+                size="xl"
+                variant="bare"
+                className="w-full h-full"
+              />
             </div>
 
-            <div className="space-y-2 flex-1 w-full">
-              <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer transition">
-                <Upload className="w-4 h-4 text-slate-500" />
-                <span>Upload New Logo (PNG / JPG / SVG)</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleLogoUpload}
-                  className="hidden"
-                />
-              </label>
+            <div className="space-y-2.5 flex-1 w-full">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer transition">
+                  <Upload className="w-4 h-4 text-slate-500" />
+                  <span>Upload New Logo (PNG / JPG / SVG)</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleLogoUpload}
+                    className="hidden"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setLogoUrl(DEFAULT_COLLEGE_LOGO)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-semibold cursor-pointer transition"
+                  title="Restore official GIITS crest"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Use Default Crest</span>
+                </button>
+              </div>
               <div className="flex items-center gap-2">
-                <span className="text-slate-500">Direct Logo URL:</span>
+                <span className="text-slate-500 whitespace-nowrap">Direct Logo URL:</span>
                 <input
                   type="text"
                   value={logoUrl}
                   onChange={(e) => setLogoUrl(e.target.value)}
                   placeholder="/logo.png"
-                  className="px-2.5 py-1 rounded-lg border border-slate-300 flex-1 text-xs"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 flex-1 text-xs"
                 />
               </div>
               <p className="text-[11px] text-slate-400">
-                Recommended dimension: 400x400 transparent PNG. Logo will automatically appear on generated PDF reports.
+                Recommended dimension: 400x400 transparent PNG. Logo automatically appears across headers, dashboards, leave cards, and generated PDF reports.
               </p>
             </div>
           </div>

@@ -46,7 +46,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({ currentTab, onSelectTab, o
           { id: 'daily_log', label: 'Daily Log', icon: BookOpen },
           { id: 'timetable', label: 'Timetable', icon: Calendar },
           { id: 'history', label: 'History', icon: History },
-          { id: 'profile', label: 'Profile', icon: Users },
+          { id: 'more', label: 'More', icon: Menu, isMore: true },
         ];
     }
   };
@@ -54,8 +54,8 @@ export const MobileNav: React.FC<MobileNavProps> = ({ currentTab, onSelectTab, o
   const tabs = getMobileTabs();
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-900 border-t border-slate-800 text-slate-400 pb-safe">
-      <div className="grid grid-cols-5 h-14">
+    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 text-slate-400 pb-safe shadow-2xl print:hidden">
+      <div className="grid grid-cols-5 h-16">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = currentTab === tab.id;
@@ -69,11 +69,16 @@ export const MobileNav: React.FC<MobileNavProps> = ({ currentTab, onSelectTab, o
                   onSelectTab(tab.id);
                 }
               }}
-              className={`flex flex-col items-center justify-center gap-1 transition-colors ${
+              className={`relative flex flex-col items-center justify-center gap-1 transition-colors ${
                 isActive ? 'text-blue-400 font-semibold' : 'hover:text-slate-200'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              {isActive && (
+                <span className="absolute top-0 inset-x-4 h-0.5 bg-blue-500 rounded-b-full" />
+              )}
+              <div className={`p-1 rounded-lg transition ${isActive ? 'bg-blue-500/15' : ''}`}>
+                <Icon className="w-4 h-4" />
+              </div>
               <span className="text-[10px] truncate">{tab.label}</span>
             </button>
           );

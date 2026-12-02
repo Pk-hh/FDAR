@@ -3,27 +3,38 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useCollege } from '@/contexts/CollegeContext';
 import { StorageService } from '@/services/storageService';
 import { TimetableEntry } from '@/types';
-import { Calendar, Clock, MapPin, BookOpen, AlertCircle } from 'lucide-react';
+import { Calendar, MapPin, AlertCircle } from 'lucide-react';
 import { getActivityColor } from '@/utils/activities';
+import { getAcademicTimings } from '@/utils/collegeData';
 
 export const FacultyTimetable: React.FC = () => {
   const { currentUser } = useAuth();
-  const { settings } = useCollege();
-  const [entries, setEntries] = useState<TimetableEntry[]>([]);
-  const [activeDay, setActiveDay] = useState<string>('Monday');
-
+  const { settings, timingState } = useCollege();
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const defaultDay = days.includes(timingState.dayName) ? timingState.dayName : 'Monday';
+  const [entries, setEntries] = useState<TimetableEntry[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [activeDay, setActiveDay] = useState<string>(defaultDay);
 
   useEffect(() => {
+    let mounted = true;
     async function loadTimetable() {
       if (!currentUser) return;
-      const all = await StorageService.getTimetables(currentUser.departmentId, currentUser.uid);
-      setEntries(all);
+      setIsLoading(true);
+      try {
+        const all = await StorageService.getTimetables(currentUser.departmentId, currentUser.uid);
+        if (mounted) setEntries(all);
+      } finally {
+        if (mounted) setIsLoading(false);
+      }
     }
     loadTimetable();
+    return () => {
+      mounted = false;
+    };
   }, [currentUser]);
 
-  const academicTimings = (settings?.timings || []).filter((t) => !t.isBreak);
+  const academicTimings = getAcademicTimings(settings?.timings);
 
   return (
     <div className="space-y-5 animate-in fade-in duration-150">
@@ -64,9 +75,18 @@ export const FacultyTimetable: React.FC = () => {
             Schedule for {activeDay} (7 Academic Periods)
           </h3>
           <span className="text-xs text-slate-500">
-            Timetable Version: AY {settings?.academicYear}
+            Timetable Version: AY {settings?.academicYear || '2026-2027'}
           </span>
         </div>
+
+        {!isLoading && entries.length === 0 && (
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>
+              No departmental timetable allocations have been published for you yet. All periods currently default to Free Period.
+            </span>
+          </div>
+        )}
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -86,11 +106,26 @@ export const FacultyTimetable: React.FC = () => {
                   (e) => e.day.toLowerCase() === activeDay.toLowerCase() && e.periodNumber === timing.periodNumber
                 );
                 const color = getActivityColor(match ? match.activityType : 'Free Period');
+                const isLivePeriod =
+                  activeDay === timingState.dayName &&
+                  timingState.currentPeriod?.periodNumber === timing.periodNumber;
 
                 return (
-                  <tr key={timing.periodNumber} className="hover:bg-slate-50/70 transition">
-                    <td className="py-3 px-3 font-bold text-slate-800">
-                      Period {timing.periodNumber}
+                  <tr
+                    key={timing.periodNumber}
+                    className={`transition ${
+                      isLivePeriod ? 'bg-blue-50/70 hover:bg-blue-50' : 'hover:bg-slate-50/70'
+                    }`}
+                  >
+                    <td className="py-3 px-3 font-bold text-slate-800 whitespace-nowrap">
+                      <div className="flex items-center gap-2">
+                        <span>Period {timing.periodNumber}</span>
+                        {isLivePeriod && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-blue-600 text-white animate-pulse">
+                            LIVE
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">
                       {timing.startTime} - {timing.endTime}
@@ -106,12 +141,12 @@ export const FacultyTimetable: React.FC = () => {
                     <td className="py-3 px-3 text-slate-700">
                       {match?.section ? `${match.year}-${match.section}` : '-'}
                     </td>
-                    <td className="py-3 px-3 text-slate-600 flex items-center gap-1">
+                    <td className="py-3 px-3 text-slate-600">
                       {match?.roomOrLab ? (
-                        <>
-                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                        <div className="flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span>{match.roomOrLab}</span>
-                        </>
+                        </div>
                       ) : (
                         <span>-</span>
                       )}

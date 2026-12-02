@@ -132,6 +132,11 @@ export const INITIAL_HOLIDAYS: Holiday[] = [];
 
 export const INITIAL_TIMETABLES: TimetableEntry[] = [];
 
+export function getAcademicTimings(timings?: typeof DEFAULT_TIMINGS) {
+  const source = timings && timings.length > 0 ? timings : DEFAULT_TIMINGS;
+  return source.filter((t) => !t.isBreak);
+}
+
 /**
  * Generate a blank 7-period DailyLog template for a given faculty and date
  */
@@ -141,12 +146,14 @@ export function generateDefaultDailyLog(
   timings: typeof DEFAULT_TIMINGS = DEFAULT_TIMINGS,
   timetables: TimetableEntry[] = []
 ): DailyLog {
-  const d = new Date(dateStr);
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+    ? new Date(`${dateStr}T00:00:00`)
+    : new Date(dateStr);
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const dayName = days[d.getDay()];
+  const dayName = days[parsedDate.getDay()] || 'Monday';
 
   // Filter 7 academic periods
-  const academicTimings = timings.filter((t) => !t.isBreak);
+  const academicTimings = getAcademicTimings(timings);
 
   // Find timetable entries for this day and user
   const dayTimetable = timetables.filter(

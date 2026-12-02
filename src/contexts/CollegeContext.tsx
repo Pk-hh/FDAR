@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from './AuthContext';
 import {
   CollegeSettings,
@@ -41,7 +41,7 @@ export const CollegeProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [timingState, setTimingState] = useState<CurrentTimingState>(() => getCurrentTimingState());
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
-  const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
+  const [pendingSyncCount] = useState<number>(0);
 
   const loadData = useCallback(async () => {
     try {
@@ -56,18 +56,24 @@ export const CollegeProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setHolidays(h);
       setAnnouncements(a);
 
-      const [u, l, n] = await Promise.all([
-        StorageService.getUsers(),
-        isAuthenticated ? StorageService.getDailyLogs() : Promise.resolve([]),
-        StorageService.getNotifications(currentUser?.uid),
-      ]);
-      setUsers(u);
-      setDailyLogs(l);
-      setNotifications(n);
+      if (isAuthenticated && currentUser) {
+        const [u, l, n] = await Promise.all([
+          StorageService.getUsers(),
+          StorageService.getDailyLogs(),
+          StorageService.getNotifications(currentUser.uid, currentUser.departmentId, currentUser.role),
+        ]);
+        setUsers(u);
+        setDailyLogs(l);
+        setNotifications(n);
+      } else {
+        setUsers([]);
+        setDailyLogs([]);
+        setNotifications([]);
+      }
     } catch (err) {
       console.error('Error loading college data:', err);
     }
-  }, [isAuthenticated, currentUser?.uid]);
+  }, [isAuthenticated, currentUser?.uid, currentUser?.departmentId, currentUser?.role]);
 
   useEffect(() => {
     loadData();
@@ -84,43 +90,79 @@ export const CollegeProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [loadData]);
 
-  // Live digital clock: update every 1 second
+  // Update shared minute-level timing state only when minute, date, or configured timings change
+  // (Prevents full-app 1-second re-renders; live seconds clocks tick locally in Header & Timer)
   useEffect(() => {
-    const timer = setInterval(() => {
-      setTimingState(getCurrentTimingState(settings?.timings));
-    }, 1000);
+    const syncMinuteTiming = () => {
+      const next = getCurrentTimingState(settings?.timings);
+      setTimingState((prev) => {
+        if (
+          prev.currentMinutes === next.currentMinutes &&
+          prev.dateKey === next.dateKey &&
+          prev.status === next.status &&
+          prev.statusText === next.statusText &&
+          prev.canFinalSubmit === next.canFinalSubmit
+        ) {
+          return prev;
+        }
+        return next;
+      });
+    };
+
+    syncMinuteTiming();
+    const timer = setInterval(syncMinuteTiming, 5000);
     return () => clearInterval(timer);
   }, [settings?.timings]);
 
-  const updateSettings = async (partial: Partial<CollegeSettings>) => {
+  const updateSettings = useCallback(async (partial: Partial<CollegeSettings>) => {
     if (!settings) return;
-    const updated = await StorageService.updateCollegeSettings(partial, 'admin');
+    const updated = await StorageService.updateCollegeSettings(
+      partial,
+      currentUser?.fullName || currentUser?.uid || 'Principal'
+    );
     setSettings(updated);
-  };
+  }, [settings, currentUser?.fullName, currentUser?.uid]);
 
-  const markNotificationRead = async (id: string) => {
+  const markNotificationRead = useCallback(async (id: string) => {
     await StorageService.markNotificationRead(id);
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
-  };
+  }, []);
+
+  const contextValue = useMemo<CollegeContextType>(
+    () => ({
+      settings,
+      departments,
+      users,
+      dailyLogs,
+      holidays,
+      announcements,
+      notifications,
+      timingState,
+      isOnline,
+      pendingSyncCount,
+      refreshAll: loadData,
+      updateSettings,
+      markNotificationRead,
+    }),
+    [
+      settings,
+      departments,
+      users,
+      dailyLogs,
+      holidays,
+      announcements,
+      notifications,
+      timingState,
+      isOnline,
+      pendingSyncCount,
+      loadData,
+      updateSettings,
+      markNotificationRead,
+    ]
+  );
 
   return (
-    <CollegeContext.Provider
-      value={{
-        settings,
-        departments,
-        users,
-        dailyLogs,
-        holidays,
-        announcements,
-        notifications,
-        timingState,
-        isOnline,
-        pendingSyncCount,
-        refreshAll: loadData,
-        updateSettings,
-        markNotificationRead,
-      }}
-    >
+    <CollegeContext.Provider value={contextValue}>
       {children}
     </CollegeContext.Provider>
   );

@@ -90,12 +90,34 @@ export const COLLEGE_START_MINUTES = 9 * 60 + 30; // 09:30 AM (570)
 export const COLLEGE_END_MINUTES = 15 * 60 + 55;  // 03:55 PM (955)
 
 /**
- * Returns current Date in Asia/Kolkata timezone
+ * Returns current Date in Asia/Kolkata timezone using Intl parts (browser-independent)
  */
 export function getKolkataTime(): Date {
   const now = new Date();
-  const kolkataString = now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' });
-  return new Date(kolkataString);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+
+  const getPart = (type: string) => {
+    const val = parts.find((p) => p.type === type)?.value;
+    return val ? parseInt(val, 10) : 0;
+  };
+
+  return new Date(
+    getPart('year'),
+    getPart('month') - 1,
+    getPart('day'),
+    getPart('hour'),
+    getPart('minute'),
+    getPart('second')
+  );
 }
 
 /**
@@ -191,10 +213,12 @@ export function getCurrentTimingState(
     status = 'after_college';
     statusText = 'College Hours Completed';
   } else {
+    let matched = false;
     // Find matching period or break
     for (let i = 0; i < timings.length; i++) {
       const item = timings[i];
       if (currentMinutes >= item.startMinutes && currentMinutes < item.endMinutes) {
+        matched = true;
         currentPeriod = item;
         remainingMinutesInCurrent = item.endMinutes - currentMinutes;
         nextPeriod = timings[i + 1] || null;
@@ -208,9 +232,20 @@ export function getCurrentTimingState(
         break;
       }
     }
+
+    // Handle any configured gap between periods/breaks
+    if (!matched) {
+      const upcoming = timings.find((t) => t.startMinutes > currentMinutes) || null;
+      status = 'in_break';
+      nextPeriod = upcoming;
+      remainingMinutesInCurrent = upcoming ? upcoming.startMinutes - currentMinutes : 0;
+      statusText = upcoming
+        ? `Break / Transition (${remainingMinutesInCurrent} mins until ${upcoming.name})`
+        : 'College Hours Completed';
+    }
   }
 
-  // Final submission allowed after college hours (03:55 PM) or during/after last period
+  // Final submission allowed after college hours
   const canFinalSubmit = currentMinutes >= collegeEnd;
   const isCollegeHoursCompleted = currentMinutes >= collegeEnd;
 

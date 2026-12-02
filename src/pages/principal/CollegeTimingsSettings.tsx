@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCollege } from '@/contexts/CollegeContext';
 import { StorageService } from '@/services/storageService';
@@ -28,6 +28,16 @@ export const CollegeTimingsSettings: React.FC = () => {
   const [holidayDate, setHolidayDate] = useState('');
   const [holidayTitle, setHolidayTitle] = useState('');
   const [holidayType, setHolidayType] = useState<'holiday' | 'special_working_day' | 'exam_day' | 'event'>('holiday');
+
+  useEffect(() => {
+    if (settings?.timings?.length) {
+      setTimings(settings.timings);
+    }
+  }, [settings?.timings]);
+
+  useEffect(() => {
+    setHolidayList(holidays);
+  }, [holidays]);
 
   // Handle timing field change
   const handleTimingChange = (index: number, field: 'startTime' | 'endTime', value: string) => {

@@ -9,6 +9,7 @@ import {
   AuditLog,
   CollegeSettings,
   NotificationItem,
+  Substitution,
 } from '@/types';
 import {
   INITIAL_COLLEGE_SETTINGS,
@@ -18,6 +19,7 @@ import {
   INITIAL_TIMETABLES,
   generateInitialDailyLogs,
 } from '@/utils/collegeData';
+import { INITIAL_SYLLABUS_DATA, SubjectSyllabus } from '@/utils/syllabusData';
 import { db, isFirebaseConfigured } from '@/firebase/config';
 import {
   collection,
@@ -25,6 +27,7 @@ import {
   getDoc,
   getDocs,
   setDoc,
+  deleteDoc,
   updateDoc,
   query,
   where,
@@ -40,6 +43,8 @@ const KEYS = {
   DAILY_LOGS: 'giits_daily_logs',
   HOLIDAYS: 'giits_holidays',
   LEAVES: 'giits_leaves',
+  SUBSTITUTIONS: 'giits_substitutions',
+  SYLLABUS: 'giits_syllabus',
   ANNOUNCEMENTS: 'giits_announcements',
   AUDIT_LOGS: 'giits_audit_logs',
   NOTIFICATIONS: 'giits_notifications',
@@ -90,11 +95,19 @@ function saveLocal<T>(key: string, data: T): void {
 export class StorageService {
   // --- Settings & Initial Firestore Seeding ---
   static async getCollegeSettings(): Promise<CollegeSettings> {
+    const normalizeSettings = (data: Partial<CollegeSettings>): CollegeSettings => ({
+      ...INITIAL_COLLEGE_SETTINGS,
+      ...data,
+      logoUrl: data.logoUrl && data.logoUrl.trim().length > 0 ? data.logoUrl : INITIAL_COLLEGE_SETTINGS.logoUrl,
+      collegeName: data.collegeName && data.collegeName.trim().length > 0 ? data.collegeName : INITIAL_COLLEGE_SETTINGS.collegeName,
+      collegeCode: data.collegeCode && data.collegeCode.trim().length > 0 ? data.collegeCode : INITIAL_COLLEGE_SETTINGS.collegeCode,
+    });
+
     if (isFirebaseConfigured && db) {
       try {
         const snap = await getDoc(doc(db, 'collegeSettings', 'main'));
         if (snap.exists()) {
-          return snap.data() as CollegeSettings;
+          return normalizeSettings(snap.data() as Partial<CollegeSettings>);
         } else {
           // Auto-seed initial GIITS institutional data into newly connected Firestore
           this.seedInitialFirestoreData().catch((e) => console.warn('Auto-seed Firestore warning:', e));
@@ -105,7 +118,7 @@ export class StorageService {
         }
       }
     }
-    return loadLocal<CollegeSettings>(KEYS.SETTINGS, INITIAL_COLLEGE_SETTINGS);
+    return normalizeSettings(loadLocal<CollegeSettings>(KEYS.SETTINGS, INITIAL_COLLEGE_SETTINGS));
   }
 
   static async seedInitialFirestoreData(): Promise<void> {
@@ -481,6 +494,24 @@ export class StorageService {
     }
   }
 
+  static async saveAdminEditedLog(log: DailyLog, actor: User, reason: string): Promise<DailyLog> {
+    const editedLog: DailyLog = {
+      ...log,
+      revisionNumber: (log.revisionNumber || 1) + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    await this.saveDailyLog(editedLog, actor.uid);
+    await this.addAuditLog({
+      userId: actor.uid,
+      userName: actor.fullName,
+      userRole: actor.role,
+      action: 'ADMIN_EDIT_DAILY_REGISTER',
+      affectedRecordId: editedLog.id,
+      reason: reason || 'Administrative correction during register review',
+    });
+    return editedLog;
+  }
+
   // Workflow: Approve / Return / Reopen
   static async updateLogStatus(
     logIdOrLog: string | DailyLog,
@@ -595,13 +626,24 @@ export class StorageService {
   // --- Timetables ---
   static async getTimetables(departmentId?: string, facultyId?: string): Promise<TimetableEntry[]> {
     let list = loadLocal<TimetableEntry[]>(KEYS.TIMETABLES, INITIAL_TIMETABLES);
+    if (isFirebaseConfigured && db) {
+      try {
+        const snap = await getDocs(collection(db, 'timetables'));
+        if (!snap.empty) {
+          list = snap.docs.map((d) => d.data() as TimetableEntry);
+          saveLocal(KEYS.TIMETABLES, list);
+        }
+      } catch (e) {
+        console.warn('Firestore timetables read fallback to local:', e);
+      }
+    }
     if (departmentId) list = list.filter((t) => t.departmentId === departmentId);
     if (facultyId) list = list.filter((t) => t.facultyId === facultyId);
     return list;
   }
 
   static async saveTimetableEntry(entry: TimetableEntry, actingUserId: string): Promise<void> {
-    const list = await this.getTimetables();
+    const list = loadLocal<TimetableEntry[]>(KEYS.TIMETABLES, INITIAL_TIMETABLES);
     const idx = list.findIndex((t) => t.id === entry.id);
     if (idx >= 0) {
       list[idx] = entry;
@@ -620,9 +662,17 @@ export class StorageService {
   }
 
   static async deleteTimetableEntry(id: string): Promise<void> {
-    let list = await this.getTimetables();
+    let list = loadLocal<TimetableEntry[]>(KEYS.TIMETABLES, INITIAL_TIMETABLES);
     list = list.filter((t) => t.id !== id);
     saveLocal(KEYS.TIMETABLES, list);
+
+    if (isFirebaseConfigured && db) {
+      try {
+        await deleteDoc(doc(db, 'timetables', id));
+      } catch (e) {
+        console.error('Firestore delete timetable error:', e);
+      }
+    }
   }
 
   // --- Holidays ---
@@ -650,6 +700,23 @@ export class StorageService {
   // --- Leave Records ---
   static async getLeaveRecords(departmentId?: string, facultyId?: string): Promise<LeaveRecord[]> {
     let list = loadLocal<LeaveRecord[]>(KEYS.LEAVES, []);
+    if (isFirebaseConfigured && db) {
+      try {
+        const snap = await getDocs(collection(db, 'leaves'));
+        if (!snap.empty) {
+          const remote = snap.docs.map((d) => d.data() as LeaveRecord);
+          const mergedMap = new Map<string, LeaveRecord>();
+          for (const item of list) mergedMap.set(item.id, item);
+          for (const item of remote) mergedMap.set(item.id, item);
+          list = Array.from(mergedMap.values()).sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+          saveLocal(KEYS.LEAVES, list);
+        }
+      } catch (e) {
+        console.warn('Firestore leaves read fallback to local:', e);
+      }
+    }
     if (departmentId && departmentId !== 'all') list = list.filter((l) => l.departmentId === departmentId);
     if (facultyId) list = list.filter((l) => l.facultyId === facultyId);
     return list;
@@ -786,39 +853,108 @@ export class StorageService {
     }
   }
 
-  // --- Notifications ---
-  static async getNotifications(userId?: string): Promise<NotificationItem[]> {
-    let list = loadLocal<NotificationItem[]>(KEYS.NOTIFICATIONS, [
-      {
-        id: 'notif_1',
-        userId: 'user_fac_cse_1',
-        title: 'Daily Log Submitted',
-        message: 'Your register for today has been recorded and submitted to HOD CSE for review.',
-        type: 'submission',
-        isRead: false,
-        createdAt: new Date().toISOString(),
-      },
-    ]);
-    if (userId) {
-      list = list.filter((n) => n.userId === userId || n.userId === 'all');
+  // --- Substitutions ---
+  static async getSubstitutions(departmentId?: string): Promise<Substitution[]> {
+    let list = loadLocal<Substitution[]>(KEYS.SUBSTITUTIONS, []);
+    if (isFirebaseConfigured && db) {
+      try {
+        const snap = await getDocs(collection(db, 'substitutions'));
+        if (!snap.empty) {
+          const remote = snap.docs.map((d) => d.data() as Substitution);
+          const mergedMap = new Map<string, Substitution>();
+          for (const item of list) mergedMap.set(item.id, item);
+          for (const item of remote) mergedMap.set(item.id, item);
+          list = Array.from(mergedMap.values()).sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+          saveLocal(KEYS.SUBSTITUTIONS, list);
+        }
+      } catch (e) {
+        console.warn('Firestore substitutions read fallback to local:', e);
+      }
+    }
+    if (departmentId && departmentId !== 'all') {
+      list = list.filter((s) => s.departmentId === departmentId);
     }
     return list;
   }
 
+  static async saveSubstitution(sub: Substitution, actor?: User): Promise<void> {
+    const list = loadLocal<Substitution[]>(KEYS.SUBSTITUTIONS, []);
+    const idx = list.findIndex((s) => s.id === sub.id);
+    if (idx >= 0) list[idx] = sub;
+    else list.unshift(sub);
+    saveLocal(KEYS.SUBSTITUTIONS, list);
+
+    if (isFirebaseConfigured && db) {
+      try {
+        await setDoc(doc(db, 'substitutions', sub.id), sub, { merge: true });
+      } catch (e) {
+        console.warn('Firestore substitution save fallback to local:', e);
+      }
+    }
+
+    if (sub.status === 'assigned') {
+      await this.addNotification({
+        userId: sub.substituteFacultyId,
+        title: 'Class Substitution Assigned',
+        message: `You have been assigned to cover Period ${sub.periodNumber} (${sub.subjectName} - ${sub.section}) for ${sub.originalFacultyName} on ${sub.date}.`,
+        type: 'substitution',
+      });
+    }
+
+    if (actor) {
+      await this.addAuditLog({
+        userId: actor.uid,
+        userName: actor.fullName,
+        userRole: actor.role,
+        action: 'ASSIGN_SUBSTITUTION',
+        affectedRecordId: sub.id,
+        updatedValue: `P${sub.periodNumber} ${sub.subjectName}: ${sub.originalFacultyName} -> ${sub.substituteFacultyName} (${sub.status})`,
+      });
+    }
+  }
+
+  // --- Syllabus Coverage ---
+  static async getSyllabusData(): Promise<SubjectSyllabus[]> {
+    return loadLocal<SubjectSyllabus[]>(KEYS.SYLLABUS, INITIAL_SYLLABUS_DATA);
+  }
+
+  static async saveSyllabusData(items: SubjectSyllabus[]): Promise<void> {
+    saveLocal(KEYS.SYLLABUS, items);
+  }
+
+  // --- Notifications ---
+  static async getNotifications(
+    userId?: string,
+    departmentId?: string,
+    role?: string
+  ): Promise<NotificationItem[]> {
+    if (!userId) return [];
+    const list = loadLocal<NotificationItem[]>(KEYS.NOTIFICATIONS, []);
+    return list.filter(
+      (n) =>
+        n.userId === userId ||
+        n.userId === 'all' ||
+        (role === 'hod' && departmentId && n.userId === departmentId)
+    );
+  }
+
   static async addNotification(notif: Omit<NotificationItem, 'id' | 'createdAt' | 'isRead'>): Promise<void> {
-    const list = await this.getNotifications();
+    const list = loadLocal<NotificationItem[]>(KEYS.NOTIFICATIONS, []);
     const item: NotificationItem = {
       ...notif,
-      id: 'notif_' + Date.now(),
+      id: 'notif_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
       createdAt: new Date().toISOString(),
       isRead: false,
     };
     list.unshift(item);
+    if (list.length > 100) list.pop();
     saveLocal(KEYS.NOTIFICATIONS, list);
   }
 
   static async markNotificationRead(id: string): Promise<void> {
-    const list = await this.getNotifications();
+    const list = loadLocal<NotificationItem[]>(KEYS.NOTIFICATIONS, []);
     const found = list.find((n) => n.id === id);
     if (found) {
       found.isRead = true;
@@ -835,6 +971,8 @@ export class StorageService {
     localStorage.removeItem(KEYS.DAILY_LOGS);
     localStorage.removeItem(KEYS.HOLIDAYS);
     localStorage.removeItem(KEYS.LEAVES);
+    localStorage.removeItem(KEYS.SUBSTITUTIONS);
+    localStorage.removeItem(KEYS.SYLLABUS);
     localStorage.removeItem(KEYS.ANNOUNCEMENTS);
     localStorage.removeItem(KEYS.AUDIT_LOGS);
     localStorage.removeItem(KEYS.NOTIFICATIONS);

@@ -73,7 +73,7 @@ export const PeriodCountdownTimer: React.FC = () => {
   );
 
   return (
-    <div className="bg-slate-900 text-white rounded-2xl p-4 border border-slate-800 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+    <div className="bg-gradient-to-r from-slate-900 via-[#0F172A] to-slate-900 text-white rounded-2xl p-4 border border-slate-800 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
       <div className="flex items-center gap-3">
         <div className="relative">
           <div className="w-12 h-12 rounded-xl bg-blue-600/30 text-blue-400 border border-blue-500/40 flex items-center justify-center font-mono font-bold text-sm">

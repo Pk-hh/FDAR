@@ -128,9 +128,10 @@ export interface PeriodEntry {
   experimentNumber?: string;
   experimentTitle?: string;
   batch?: string;
-  // Non-teaching specific
-  workTitle?: string;
-  outcome?: string;
+    // Non-teaching specific
+    workTitle?: string;
+    coTarget?: string;
+    outcome?: string;
   researchTitle?: string;
   progress?: string;
   // Leave specific

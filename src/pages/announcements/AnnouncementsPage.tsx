@@ -79,17 +79,23 @@ export const AnnouncementsPage: React.FC = () => {
 
       {/* Announcements Stream */}
       <div className="space-y-3">
-        {announcements.map((ann) => (
+        {announcements.length === 0 ? (
+          <div className="bg-white rounded-2xl p-10 border border-slate-200 shadow-xs text-center text-slate-400 space-y-2">
+            <Megaphone className="w-8 h-8 mx-auto opacity-50" />
+            <p className="text-xs font-medium text-slate-500">No active institutional or departmental announcements yet.</p>
+          </div>
+        ) : (
+          announcements.map((ann) => (
           <div
             key={ann.id}
             className={`bg-white rounded-2xl p-5 border shadow-xs space-y-2.5 transition ${
               ann.priority === 'urgent'
                 ? 'border-rose-300 ring-1 ring-rose-300/40'
-                : 'border-slate-200'
+                : 'border-slate-200 hover:border-slate-300'
             }`}
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span
                   className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
                     ann.priority === 'urgent'
@@ -122,7 +128,8 @@ export const AnnouncementsPage: React.FC = () => {
               <span>Published by: <strong className="text-slate-700">{ann.authorName}</strong></span>
             </div>
           </div>
-        ))}
+        ))
+        )}
       </div>
 
       {/* Publish Announcement Modal */}

@@ -31,7 +31,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({ isOpen, on
         <div className="p-4 max-h-[70vh] overflow-y-auto space-y-4 text-xs">
           {/* Announcements section */}
           <div>
-            <h3 className="font-bold text-slate-800 text-xs mb-2 flex items-center gap-1.5 uppercase tracking-wider text-slate-500">
+            <h3 className="font-bold text-xs mb-2 flex items-center gap-1.5 uppercase tracking-wider text-slate-500">
               <Megaphone className="w-4 h-4 text-amber-500" />
               <span>College & Department Announcements</span>
             </h3>
@@ -74,7 +74,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({ isOpen, on
 
           {/* System Notifications section */}
           <div className="pt-2 border-t border-slate-100">
-            <h3 className="font-bold text-slate-800 text-xs mb-2 flex items-center gap-1.5 uppercase tracking-wider text-slate-500">
+            <h3 className="font-bold text-xs mb-2 flex items-center gap-1.5 uppercase tracking-wider text-slate-500">
               <AlertCircle className="w-4 h-4 text-blue-500" />
               <span>Activity & Submission Alerts</span>
             </h3>

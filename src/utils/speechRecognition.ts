@@ -2,7 +2,11 @@
 
 export interface SpeechRecognitionHelper {
   isSupported: boolean;
-  start: (onResult: (text: string) => void, onError?: (err: string) => void) => void;
+  start: (
+    onResult: (text: string) => void,
+    onError?: (err: string) => void,
+    onEnd?: () => void
+  ) => void;
   stop: () => void;
 }
 
@@ -24,33 +28,42 @@ export function createSpeechRecognizer(): SpeechRecognitionHelper {
 
   return {
     isSupported,
-    start: (onResult, onError) => {
+    start: (onResult, onError, onEnd) => {
       if (!recognition) {
         onError?.('Speech recognition is not supported in this browser.');
+        onEnd?.();
         return;
       }
 
       recognition.onresult = (event: any) => {
-        const transcript = event.results[0][0].transcript;
+        const transcript = event.results?.[0]?.[0]?.transcript;
         if (transcript) {
           onResult(transcript);
         }
       };
 
       recognition.onerror = (event: any) => {
-        onError?.(event.error || 'Speech input error');
+        onError?.(event?.error || 'Speech input error');
+      };
+
+      recognition.onend = () => {
+        onEnd?.();
       };
 
       try {
         recognition.start();
       } catch (err: any) {
         console.warn('Speech recognition start issue:', err);
+        onError?.(err?.message || 'Unable to start microphone');
+        onEnd?.();
       }
     },
     stop: () => {
       try {
         recognition?.stop();
-      } catch (e) {}
+      } catch {
+        // Ignore stop errors when already inactive
+      }
     },
   };
 }

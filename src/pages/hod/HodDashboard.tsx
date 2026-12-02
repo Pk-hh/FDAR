@@ -16,35 +16,41 @@ import {
   Check,
 } from 'lucide-react';
 import { DailyLog } from '@/types';
+import { CollegeLogo } from '@/components/CollegeLogo';
+import type { NavigationOptions } from '@/App';
 
 interface HodDashboardProps {
-  onNavigate: (tab: string) => void;
+  onNavigate: (tab: string, options?: NavigationOptions) => void;
   onOpenReviewModal: (log: DailyLog) => void;
 }
 
 export const HodDashboard: React.FC<HodDashboardProps> = ({ onNavigate, onOpenReviewModal }) => {
   const { currentUser } = useAuth();
-  const { timingState, users, dailyLogs } = useCollege();
+  const { timingState, users, dailyLogs, settings } = useCollege();
 
   const deptId = currentUser?.departmentId || 'dept_cse';
   const deptFaculty = users.filter((u) => u.departmentId === deptId && u.role === 'faculty');
-  const activeFacultyCount = deptFaculty.filter((u) => u.isActive).length;
+  const activeFacultyIds = new Set(deptFaculty.filter((u) => u.isActive).map((u) => u.uid));
+  const activeFacultyCount = activeFacultyIds.size;
 
-  // Filter logs for today and this department
+  // Filter logs for today and this department's active faculty (excludes HOD self-log from faculty rate)
   const todayKey = timingState.dateKey;
   const todayDeptLogs = dailyLogs.filter(
-    (l) => l.departmentId === deptId && l.date === todayKey
+    (l) => l.departmentId === deptId && l.date === todayKey && activeFacultyIds.has(l.facultyId)
   );
 
-  const submittedLogs = todayDeptLogs.filter((l) => l.submissionStatus === 'submitted');
+  const submittedLogs = todayDeptLogs.filter(
+    (l) => l.submissionStatus === 'submitted' || l.submissionStatus === 'under_review'
+  );
   const approvedLogs = todayDeptLogs.filter((l) => l.submissionStatus === 'approved');
   const returnedLogs = todayDeptLogs.filter((l) => l.submissionStatus === 'returned_for_correction');
-  const draftLogs = todayDeptLogs.filter((l) => l.submissionStatus === 'draft');
 
-  // Submission percentage
+  // Submission percentage (capped at 100%)
   const totalSubmissions = submittedLogs.length + approvedLogs.length;
   const submissionPercentage =
-    activeFacultyCount > 0 ? Math.round((totalSubmissions / activeFacultyCount) * 100) : 0;
+    activeFacultyCount > 0
+      ? Math.min(100, Math.round((totalSubmissions / activeFacultyCount) * 100))
+      : 0;
 
   // On Leave / On Duty count from today's logs
   const onLeaveCount = todayDeptLogs.filter((l) =>
@@ -58,22 +64,30 @@ export const HodDashboard: React.FC<HodDashboardProps> = ({ onNavigate, onOpenRe
   return (
     <div className="space-y-5 animate-in fade-in duration-150">
       {/* Welcome Banner */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">
-              Head of Department
-            </span>
-            <span className="text-xs text-slate-500 font-mono">
-              ID: {currentUser?.employeeId}
-            </span>
+      <div className="bg-gradient-to-r from-white via-white to-blue-50/60 rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="flex items-center gap-4 min-w-0">
+          <CollegeLogo
+            src={settings?.logoUrl}
+            alt={settings?.collegeName || 'GIITS'}
+            size="lg"
+            variant="badge"
+          />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">
+                Head of Department
+              </span>
+              <span className="text-xs text-slate-500 font-mono">
+                ID: {currentUser?.employeeId}
+              </span>
+            </div>
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+              {currentUser?.fullName} • {currentUser?.departmentName}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {settings?.collegeCode || 'GIITS'} Departmental Academic Operations & Activity Monitoring Console
+            </p>
           </div>
-          <h2 className="text-xl font-bold text-slate-900">
-            {currentUser?.fullName} • {currentUser?.departmentName}
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            GIITS Departmental Academic Operations & Activity Monitoring Console
-          </p>
         </div>
 
         {/* Live Status Pill */}
@@ -90,62 +104,103 @@ export const HodDashboard: React.FC<HodDashboardProps> = ({ onNavigate, onOpenRe
       {/* Statistics Cards Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {/* Card 1: Active Faculty */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div
+          onClick={() => onNavigate('faculty')}
+          className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs hover:shadow-md hover:border-blue-300 transition cursor-pointer group"
+        >
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-semibold">Total Faculty</span>
-            <Users className="w-4 h-4 text-blue-600" />
+            <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-105 transition">
+              <Users className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-black text-slate-900">{activeFacultyCount}</div>
+          <div className="text-2xl font-black text-slate-900 tabular-nums">{activeFacultyCount}</div>
           <div className="text-[10px] text-slate-400 mt-0.5">Active in Department</div>
         </div>
 
         {/* Card 2: Submitted */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onNavigate('review', { status: 'submitted' })}
+          onKeyDown={(e) => e.key === 'Enter' && onNavigate('review', { status: 'submitted' })}
+          className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs hover:shadow-md hover:border-blue-300 transition cursor-pointer group"
+        >
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-semibold">Submitted</span>
-            <CheckCircle2 className="w-4 h-4 text-blue-600" />
+            <div className="w-7 h-7 rounded-lg bg-sky-50 text-blue-600 flex items-center justify-center group-hover:scale-105 transition">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-black text-blue-600">{submittedLogs.length}</div>
+          <div className="text-2xl font-black text-blue-600 tabular-nums">{submittedLogs.length}</div>
           <div className="text-[10px] text-slate-400 mt-0.5">Awaiting Review</div>
         </div>
 
         {/* Card 3: Approved */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onNavigate('matrix', { status: 'approved' })}
+          onKeyDown={(e) => e.key === 'Enter' && onNavigate('matrix', { status: 'approved' })}
+          className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs hover:shadow-md hover:border-emerald-300 transition cursor-pointer group"
+        >
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-semibold">Approved</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-105 transition">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-black text-emerald-600">{approvedLogs.length}</div>
+          <div className="text-2xl font-black text-emerald-600 tabular-nums">{approvedLogs.length}</div>
           <div className="text-[10px] text-slate-400 mt-0.5">Registers Locked</div>
         </div>
 
         {/* Card 4: Returned */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onNavigate('matrix', { status: 'returned_for_correction' })}
+          onKeyDown={(e) =>
+            e.key === 'Enter' && onNavigate('matrix', { status: 'returned_for_correction' })
+          }
+          className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs hover:shadow-md hover:border-rose-300 transition cursor-pointer group"
+        >
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-semibold">Returned</span>
-            <RotateCcw className="w-4 h-4 text-rose-600" />
+            <div className="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center group-hover:scale-105 transition">
+              <RotateCcw className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-black text-rose-600">{returnedLogs.length}</div>
+          <div className="text-2xl font-black text-rose-600 tabular-nums">{returnedLogs.length}</div>
           <div className="text-[10px] text-slate-400 mt-0.5">For Correction</div>
         </div>
 
         {/* Card 5: Compliance % */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div
+          onClick={() => onNavigate('reports')}
+          className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs hover:shadow-md hover:border-indigo-300 transition cursor-pointer group"
+        >
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-semibold">Compliance</span>
-            <TrendingUp className="w-4 h-4 text-indigo-600" />
+            <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center group-hover:scale-105 transition">
+              <TrendingUp className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-black text-indigo-600">{submissionPercentage}%</div>
+          <div className="text-2xl font-black text-indigo-600 tabular-nums">{submissionPercentage}%</div>
           <div className="text-[10px] text-slate-400 mt-0.5">Submission Rate</div>
         </div>
 
         {/* Card 6: On Duty / Leave */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+        <div
+          onClick={() => onNavigate('leaves')}
+          className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs hover:shadow-md hover:border-purple-300 transition cursor-pointer group"
+        >
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-semibold">OD / Leave</span>
-            <Briefcase className="w-4 h-4 text-purple-600" />
+            <div className="w-7 h-7 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center group-hover:scale-105 transition">
+              <Briefcase className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-black text-purple-600">
+          <div className="text-2xl font-black text-purple-600 tabular-nums">
             {onDutyCount} / {onLeaveCount}
           </div>
           <div className="text-[10px] text-slate-400 mt-0.5">On Duty / Approved Leave</div>
@@ -176,7 +231,10 @@ export const HodDashboard: React.FC<HodDashboardProps> = ({ onNavigate, onOpenRe
 
         {/* Action 2: Review Submitted Registers */}
         <div
-          onClick={() => onNavigate('review')}
+          role="button"
+          tabIndex={0}
+          onClick={() => onNavigate('review', { status: 'submitted' })}
+          onKeyDown={(e) => e.key === 'Enter' && onNavigate('review', { status: 'submitted' })}
           className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-blue-300 hover:shadow-md transition cursor-pointer group"
         >
           <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3 group-hover:scale-105 transition">
@@ -222,7 +280,7 @@ export const HodDashboard: React.FC<HodDashboardProps> = ({ onNavigate, onOpenRe
             Pending Submissions Requiring Your Approval ({submittedLogs.length})
           </h3>
           <button
-            onClick={() => onNavigate('review')}
+            onClick={() => onNavigate('review', { status: 'submitted' })}
             className="text-xs text-blue-600 hover:underline font-semibold"
           >
             View All in Review Center

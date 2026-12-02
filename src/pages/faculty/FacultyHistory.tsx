@@ -1,37 +1,48 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCollege } from '@/contexts/CollegeContext';
+import { useToast } from '@/components/ToastProvider';
 import { StorageService } from '@/services/storageService';
 import { DailyLog } from '@/types';
 import { exportPDFReport } from '@/utils/reportGenerators';
-import {
-  FileText,
-  Calendar,
-  CheckCircle,
-  AlertCircle,
-  Download,
-  Eye,
-  X,
-  Search,
-  Filter,
-} from 'lucide-react';
+import { FileText, Calendar, Download, Eye, X, RotateCcw } from 'lucide-react';
 
 export const FacultyHistory: React.FC = () => {
   const { currentUser } = useAuth();
   const { settings } = useCollege();
+  const toast = useToast();
   const [logs, setLogs] = useState<DailyLog[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [searchDate, setSearchDate] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
   const [previewLog, setPreviewLog] = useState<DailyLog | null>(null);
 
   useEffect(() => {
+    let mounted = true;
     async function loadLogs() {
       if (!currentUser) return;
-      const all = await StorageService.getDailyLogs({ facultyId: currentUser.uid });
-      setLogs(all);
+      setIsLoading(true);
+      try {
+        const all = await StorageService.getDailyLogs({ facultyId: currentUser.uid });
+        if (mounted) setLogs(all);
+      } finally {
+        if (mounted) setIsLoading(false);
+      }
     }
     loadLogs();
+    return () => {
+      mounted = false;
+    };
   }, [currentUser]);
+
+  useEffect(() => {
+    if (!previewLog) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewLog(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [previewLog]);
 
   const filteredLogs = logs.filter((log) => {
     if (searchDate && !log.date.includes(searchDate)) return false;
@@ -40,15 +51,23 @@ export const FacultyHistory: React.FC = () => {
   });
 
   const handleDownloadPDF = async (log: DailyLog) => {
-    if (!settings) return;
-    await exportPDFReport(
-      `Faculty Daily Activity Register - ${log.date}`,
-      [log],
-      settings,
-      log.departmentName,
-      log.facultyName,
-      false
-    );
+    if (!settings) {
+      toast.warning('Institutional settings are still loading. Please try again.');
+      return;
+    }
+    try {
+      await exportPDFReport(
+        `Faculty Daily Activity Register - ${log.date}`,
+        [log],
+        settings,
+        log.departmentName,
+        log.facultyName,
+        false
+      );
+      toast.success(`PDF downloaded for ${log.date}.`);
+    } catch (err: any) {
+      toast.error('Failed to generate PDF: ' + err.message);
+    }
   };
 
   const getStatusBadge = (status: string) => {
@@ -56,6 +75,7 @@ export const FacultyHistory: React.FC = () => {
       case 'approved':
         return 'bg-emerald-100 text-emerald-800 border-emerald-300';
       case 'submitted':
+      case 'under_review':
         return 'bg-blue-100 text-blue-800 border-blue-300';
       case 'returned_for_correction':
         return 'bg-rose-100 text-rose-800 border-rose-300';
@@ -91,20 +111,37 @@ export const FacultyHistory: React.FC = () => {
           <select
             value={selectedStatus}
             onChange={(e) => setSelectedStatus(e.target.value)}
-            className="text-xs px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="text-xs px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-800 focus:ring-2 focus:ring-blue-500"
           >
             <option value="all">All Statuses</option>
             <option value="approved">Approved</option>
             <option value="submitted">Submitted</option>
+            <option value="under_review">Under Review</option>
             <option value="returned_for_correction">Returned</option>
             <option value="draft">Draft</option>
           </select>
+
+          {(searchDate || selectedStatus !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchDate('');
+                setSelectedStatus('all');
+              }}
+              className="text-xs px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold flex items-center gap-1"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Clear</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* Registers List */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        {filteredLogs.length === 0 ? (
+        {isLoading ? (
+          <div className="p-8 text-center text-slate-400 text-xs">Loading register history...</div>
+        ) : filteredLogs.length === 0 ? (
           <div className="p-8 text-center text-slate-400 space-y-2">
             <Calendar className="w-8 h-8 mx-auto opacity-50" />
             <p className="text-xs">No activity registers found matching your filters.</p>
@@ -175,8 +212,14 @@ export const FacultyHistory: React.FC = () => {
 
       {/* Modal Preview for a Selected Daily Log */}
       {previewLog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[85vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-150">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          onClick={() => setPreviewLog(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[85vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
               <div>
                 <h3 className="font-bold text-sm">
@@ -188,6 +231,7 @@ export const FacultyHistory: React.FC = () => {
               </div>
               <button
                 onClick={() => setPreviewLog(null)}
+                aria-label="Close modal"
                 className="p-1 rounded-lg text-slate-400 hover:text-white transition"
               >
                 <X className="w-5 h-5" />
@@ -196,17 +240,31 @@ export const FacultyHistory: React.FC = () => {
 
             <div className="p-5 overflow-y-auto space-y-4 text-xs">
               {/* Status and remarks banner */}
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-[10px] text-slate-400 uppercase font-semibold">Status:</span>
                   <div className="font-bold text-slate-800 uppercase text-xs">
                     {previewLog.submissionStatus.replace(/_/g, ' ')}
                   </div>
                 </div>
-                {previewLog.approvalRemarks && (
+                {(previewLog.approvalRemarks || previewLog.returnRemarks) && (
                   <div className="text-right">
-                    <span className="text-[10px] text-slate-400 uppercase font-semibold">Remarks:</span>
-                    <div className="font-medium text-emerald-700">{previewLog.approvalRemarks}</div>
+                    <span className="text-[10px] text-slate-400 uppercase font-semibold">
+                      {previewLog.returnRemarks && previewLog.submissionStatus === 'returned_for_correction'
+                        ? 'Return Instructions:'
+                        : 'HOD Remarks:'}
+                    </span>
+                    <div
+                      className={`font-medium ${
+                        previewLog.submissionStatus === 'returned_for_correction'
+                          ? 'text-rose-700'
+                          : 'text-emerald-700'
+                      }`}
+                    >
+                      {previewLog.submissionStatus === 'returned_for_correction'
+                        ? previewLog.returnRemarks
+                        : previewLog.approvalRemarks}
+                    </div>
                   </div>
                 )}
               </div>

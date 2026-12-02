@@ -117,9 +117,9 @@ export const DepartmentManagement: React.FC = () => {
         {departments.map((dept) => {
           const facCount = users.filter((u) => u.departmentId === dept.id && u.role === 'faculty' && u.isActive).length;
           return (
-            <div key={dept.id} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-3">
+            <div key={dept.id} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:shadow-md hover:border-blue-200 transition space-y-3">
               <div className="flex items-center justify-between">
-                <span className="w-10 h-10 rounded-xl bg-slate-900 text-white font-black text-sm flex items-center justify-center">
+                <span className="px-2.5 h-10 rounded-xl bg-gradient-to-br from-slate-900 to-slate-800 text-white font-black text-xs flex items-center justify-center shadow-xs">
                   {dept.code}
                 </span>
                 <span

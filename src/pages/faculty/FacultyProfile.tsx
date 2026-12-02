@@ -1,13 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useCollege } from '@/contexts/CollegeContext';
+import { useToast } from '@/components/ToastProvider';
+import { CollegeLogo } from '@/components/CollegeLogo';
 import {
-  User,
   Phone,
   Mail,
-  Building,
   Award,
   Calendar,
-  Shield,
   Save,
   CheckCircle,
   KeyRound,
@@ -19,9 +19,18 @@ import {
 
 export const FacultyProfile: React.FC = () => {
   const { currentUser, updateProfile, changePassword } = useAuth();
+  const { settings } = useCollege();
+  const toast = useToast();
   const [mobileNumber, setMobileNumber] = useState(currentUser?.mobileNumber || '');
   const [qualification, setQualification] = useState(currentUser?.qualification || '');
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+
+  // Sync local fields when active user changes
+  useEffect(() => {
+    setMobileNumber(currentUser?.mobileNumber || '');
+    setQualification(currentUser?.qualification || '');
+  }, [currentUser?.uid, currentUser?.mobileNumber, currentUser?.qualification]);
 
   // Password Change State
   const [newPassword, setNewPassword] = useState('');
@@ -33,9 +42,17 @@ export const FacultyProfile: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    await updateProfile({ mobileNumber, qualification });
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 2500);
+    setIsSavingProfile(true);
+    try {
+      await updateProfile({ mobileNumber: mobileNumber.trim(), qualification: qualification.trim() });
+      setIsSaved(true);
+      toast.success('Profile details updated successfully!');
+      setTimeout(() => setIsSaved(false), 2500);
+    } catch (err: any) {
+      toast.error('Failed to update profile: ' + (err?.message || 'Unknown error'));
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   const handlePasswordChange = async (e: React.FormEvent) => {
@@ -73,23 +90,36 @@ export const FacultyProfile: React.FC = () => {
   return (
     <div className="max-w-3xl mx-auto space-y-5 animate-in fade-in duration-150">
       <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs">
-        <div className="flex items-center gap-4 pb-5 border-b border-slate-100">
-          <div className="w-16 h-16 rounded-2xl bg-slate-900 text-white flex items-center justify-center font-bold text-2xl shadow-md border-2 border-blue-500">
-            {currentUser?.fullName.charAt(0)}
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold text-slate-900">{currentUser?.fullName}</h2>
-              <span className="text-xs px-2 py-0.5 rounded-full font-semibold uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
-                {currentUser?.role}
-              </span>
+        <div className="flex items-center justify-between gap-4 pb-5 border-b border-slate-100">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-slate-900 to-blue-900 text-white flex items-center justify-center font-bold text-2xl shadow-md border-2 border-blue-500 shrink-0">
+              {currentUser?.fullName.charAt(0)}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {currentUser?.designation} • {currentUser?.departmentName}
-            </p>
-            <p className="text-xs text-slate-400 font-mono mt-0.5">
-              Employee ID: {currentUser?.employeeId}
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-xl font-bold text-slate-900 truncate">{currentUser?.fullName}</h2>
+                <span className="text-xs px-2 py-0.5 rounded-full font-semibold uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
+                  {currentUser?.role}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5 truncate">
+                {currentUser?.designation} • {currentUser?.departmentName}
+              </p>
+              <p className="text-xs text-slate-400 font-mono mt-0.5">
+                Employee ID: {currentUser?.employeeId}
+              </p>
+            </div>
+          </div>
+          <div className="hidden sm:flex flex-col items-center gap-1 shrink-0">
+            <CollegeLogo
+              src={settings?.logoUrl}
+              alt={settings?.collegeName || 'GIITS'}
+              size="lg"
+              variant="badge"
+            />
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              {settings?.collegeCode || 'GIITS'}
+            </span>
           </div>
         </div>
 
@@ -143,7 +173,7 @@ export const FacultyProfile: React.FC = () => {
               <label className="block text-slate-500 font-semibold mb-1">Date of Joining (Read-only)</label>
               <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-600">
                 <Calendar className="w-4 h-4 text-slate-400" />
-                <span>{currentUser?.dateOfJoining || '2021-07-15'}</span>
+                <span>{currentUser?.dateOfJoining || 'Not recorded'}</span>
               </div>
             </div>
           </div>
@@ -155,22 +185,30 @@ export const FacultyProfile: React.FC = () => {
               <div>
                 <span className="text-[11px] font-semibold text-slate-500 block mb-1">Assigned Subjects:</span>
                 <div className="flex flex-wrap gap-1.5">
-                  {(currentUser?.assignedSubjects || ['Database Management Systems', 'Web Tech Lab']).map((s) => (
-                    <span key={s} className="px-2.5 py-1 rounded-md bg-blue-100 text-blue-800 font-medium text-[11px]">
-                      {s}
-                    </span>
-                  ))}
+                  {currentUser?.assignedSubjects && currentUser.assignedSubjects.length > 0 ? (
+                    currentUser.assignedSubjects.map((s) => (
+                      <span key={s} className="px-2.5 py-1 rounded-md bg-blue-100 text-blue-800 font-medium text-[11px]">
+                        {s}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-[11px] text-slate-400 italic">No subjects assigned yet</span>
+                  )}
                 </div>
               </div>
 
               <div>
                 <span className="text-[11px] font-semibold text-slate-500 block mb-1">Assigned Classes & Sections:</span>
                 <div className="flex flex-wrap gap-1.5">
-                  {(currentUser?.assignedClasses || ['III-CSE-A', 'II-CSE-B']).map((c) => (
-                    <span key={c} className="px-2.5 py-1 rounded-md bg-indigo-100 text-indigo-800 font-medium text-[11px]">
-                      {c}
-                    </span>
-                  ))}
+                  {currentUser?.assignedClasses && currentUser.assignedClasses.length > 0 ? (
+                    currentUser.assignedClasses.map((c) => (
+                      <span key={c} className="px-2.5 py-1 rounded-md bg-indigo-100 text-indigo-800 font-medium text-[11px]">
+                        {c}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-[11px] text-slate-400 italic">No classes assigned yet</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -182,10 +220,11 @@ export const FacultyProfile: React.FC = () => {
           <div className="flex justify-end pt-2">
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition"
+              disabled={isSavingProfile}
+              className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
-              <span>Save Profile Changes</span>
+              <span>{isSavingProfile ? 'Saving...' : 'Save Profile Changes'}</span>
             </button>
           </div>
         </form>

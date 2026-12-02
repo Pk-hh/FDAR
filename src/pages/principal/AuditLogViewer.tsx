@@ -109,14 +109,21 @@ export const AuditLogViewer: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredLogs.map((log) => (
+              {filteredLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-10 text-center text-slate-400 text-xs">
+                    No audit log entries found matching your criteria.
+                  </td>
+                </tr>
+              ) : (
+                filteredLogs.map((log) => (
                 <tr key={log.id} className="hover:bg-slate-50/70 transition">
                   <td className="py-3 px-4 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                     {new Date(log.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
                   </td>
                   <td className="py-3 px-4">
                     <div className="font-bold text-slate-900">{log.userName}</div>
-                    <span className="text-[10px] uppercase font-bold text-slate-500 px-1 py-0.2 rounded bg-slate-100">
+                    <span className="text-[10px] uppercase font-bold text-slate-500 px-1.5 py-0.5 rounded bg-slate-100">
                       {log.userRole}
                     </span>
                   </td>
@@ -132,7 +139,8 @@ export const AuditLogViewer: React.FC = () => {
                     {log.reason || log.updatedValue || '-'}
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>

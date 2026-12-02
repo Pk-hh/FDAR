@@ -279,7 +279,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateProfile = async (data: Partial<User>) => {
     if (!currentUser) return;
     const sanitized = { ...data };
-    if (currentUser.role === 'faculty') {
+    // Prevent tampering with immutable identity or privilege fields
+    delete sanitized.uid;
+    delete sanitized.email;
+    delete sanitized.password;
+    delete sanitized.initialPassword;
+    if (currentUser.role !== 'principal') {
       delete sanitized.role;
       delete sanitized.departmentId;
       delete sanitized.isActive;

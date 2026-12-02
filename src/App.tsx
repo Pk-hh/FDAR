@@ -1,52 +1,144 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCollege } from '@/contexts/CollegeContext';
 import { AppLayout } from '@/layouts/AppLayout';
 import { LoginPage } from '@/pages/auth/LoginPage';
+import { CollegeLogo } from '@/components/CollegeLogo';
 import { DailyLog } from '@/types';
 
-// Faculty Pages
-import { FacultyDashboard } from '@/pages/faculty/FacultyDashboard';
-import { DailyRegisterForm } from '@/pages/faculty/DailyRegisterForm';
-import { FacultyTimetable } from '@/pages/faculty/FacultyTimetable';
-import { FacultyHistory } from '@/pages/faculty/FacultyHistory';
-import { FacultyProfile } from '@/pages/faculty/FacultyProfile';
+// Lazy-loaded Faculty Pages
+const FacultyDashboard = lazy(() =>
+  import('@/pages/faculty/FacultyDashboard').then((m) => ({ default: m.FacultyDashboard }))
+);
+const DailyRegisterForm = lazy(() =>
+  import('@/pages/faculty/DailyRegisterForm').then((m) => ({ default: m.DailyRegisterForm }))
+);
+const FacultyTimetable = lazy(() =>
+  import('@/pages/faculty/FacultyTimetable').then((m) => ({ default: m.FacultyTimetable }))
+);
+const FacultyHistory = lazy(() =>
+  import('@/pages/faculty/FacultyHistory').then((m) => ({ default: m.FacultyHistory }))
+);
+const FacultyProfile = lazy(() =>
+  import('@/pages/faculty/FacultyProfile').then((m) => ({ default: m.FacultyProfile }))
+);
 
-// HOD Pages
-import { HodDashboard } from '@/pages/hod/HodDashboard';
-import { FacultyManagement } from '@/pages/hod/FacultyManagement';
-import { DailyActivityMatrix } from '@/pages/hod/DailyActivityMatrix';
-import { TimetableManagement } from '@/pages/hod/TimetableManagement';
-import { LeaveManagement } from '@/pages/hod/LeaveManagement';
-import { ReviewRegisterModal } from '@/pages/hod/ReviewRegisterModal';
+// Lazy-loaded HOD Pages
+const HodDashboard = lazy(() =>
+  import('@/pages/hod/HodDashboard').then((m) => ({ default: m.HodDashboard }))
+);
+const FacultyManagement = lazy(() =>
+  import('@/pages/hod/FacultyManagement').then((m) => ({ default: m.FacultyManagement }))
+);
+const DailyActivityMatrix = lazy(() =>
+  import('@/pages/hod/DailyActivityMatrix').then((m) => ({ default: m.DailyActivityMatrix }))
+);
+const TimetableManagement = lazy(() =>
+  import('@/pages/hod/TimetableManagement').then((m) => ({ default: m.TimetableManagement }))
+);
+const LeaveManagement = lazy(() =>
+  import('@/pages/hod/LeaveManagement').then((m) => ({ default: m.LeaveManagement }))
+);
+const ReviewRegisterModal = lazy(() =>
+  import('@/pages/hod/ReviewRegisterModal').then((m) => ({ default: m.ReviewRegisterModal }))
+);
 
-// Principal Pages
-import { PrincipalDashboard } from '@/pages/principal/PrincipalDashboard';
-import { DepartmentManagement } from '@/pages/principal/DepartmentManagement';
-import { InstitutionalMonitoring } from '@/pages/principal/InstitutionalMonitoring';
-import { CollegeTimingsSettings } from '@/pages/principal/CollegeTimingsSettings';
-import { AuditLogViewer } from '@/pages/principal/AuditLogViewer';
-import { CollegeSettingsPage } from '@/pages/principal/CollegeSettingsPage';
+// Lazy-loaded Principal Pages
+const PrincipalDashboard = lazy(() =>
+  import('@/pages/principal/PrincipalDashboard').then((m) => ({ default: m.PrincipalDashboard }))
+);
+const DepartmentManagement = lazy(() =>
+  import('@/pages/principal/DepartmentManagement').then((m) => ({ default: m.DepartmentManagement }))
+);
+const InstitutionalMonitoring = lazy(() =>
+  import('@/pages/principal/InstitutionalMonitoring').then((m) => ({
+    default: m.InstitutionalMonitoring,
+  }))
+);
+const CollegeTimingsSettings = lazy(() =>
+  import('@/pages/principal/CollegeTimingsSettings').then((m) => ({
+    default: m.CollegeTimingsSettings,
+  }))
+);
+const AuditLogViewer = lazy(() =>
+  import('@/pages/principal/AuditLogViewer').then((m) => ({ default: m.AuditLogViewer }))
+);
+const CollegeSettingsPage = lazy(() =>
+  import('@/pages/principal/CollegeSettingsPage').then((m) => ({ default: m.CollegeSettingsPage }))
+);
 
-// Shared Pages
-import { ReportsPage } from '@/pages/reports/ReportsPage';
-import { AnnouncementsPage } from '@/pages/announcements/AnnouncementsPage';
-import { SyllabusCoveragePage } from '@/pages/analytics/SyllabusCoveragePage';
-import { SubstitutionMarketplace } from '@/pages/faculty/SubstitutionMarketplace';
+// Lazy-loaded Shared Pages
+const ReportsPage = lazy(() =>
+  import('@/pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage }))
+);
+const AnnouncementsPage = lazy(() =>
+  import('@/pages/announcements/AnnouncementsPage').then((m) => ({ default: m.AnnouncementsPage }))
+);
+const SyllabusCoveragePage = lazy(() =>
+  import('@/pages/analytics/SyllabusCoveragePage').then((m) => ({
+    default: m.SyllabusCoveragePage,
+  }))
+);
+const SubstitutionMarketplace = lazy(() =>
+  import('@/pages/faculty/SubstitutionMarketplace').then((m) => ({
+    default: m.SubstitutionMarketplace,
+  }))
+);
+
+export interface NavigationOptions {
+  departmentId?: string;
+  date?: string;
+  status?: string;
+  periodNumber?: number;
+}
+
+const PageLoader: React.FC = () => (
+  <div className="flex flex-col items-center justify-center py-20 text-slate-500 gap-3">
+    <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+    <span className="text-xs font-semibold tracking-wide">Loading workspace view...</span>
+  </div>
+);
 
 export const App: React.FC = () => {
   const { currentUser, role, isAuthenticated, isLoading } = useAuth();
+  const { settings } = useCollege();
   const [currentTab, setCurrentTab] = useState<string>('home');
+  const [navOptions, setNavOptions] = useState<NavigationOptions>({});
   const [selectedReviewLog, setSelectedReviewLog] = useState<DailyLog | null>(null);
+
+  useEffect(() => {
+    setCurrentTab('home');
+    setNavOptions({});
+    setSelectedReviewLog(null);
+  }, [currentUser?.uid, role]);
+
+  const navigate = (tab: string, options?: NavigationOptions) => {
+    setNavOptions(options || {});
+    setCurrentTab(tab);
+  };
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center text-white space-y-4">
-        <div className="w-12 h-12 rounded-2xl bg-blue-600 flex items-center justify-center font-black text-xl animate-bounce">
-          GIITS
+      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 flex flex-col items-center justify-center text-white space-y-5 p-6">
+        <div className="relative">
+          <div className="absolute -inset-3 rounded-3xl bg-blue-500/20 blur-xl animate-pulse" />
+          <CollegeLogo
+            src={settings?.logoUrl}
+            alt={settings?.collegeName || 'GIITS'}
+            size="xl"
+            variant="badge"
+            className="relative rounded-2xl p-2 shadow-2xl"
+          />
         </div>
-        <div className="w-8 h-8 border-3 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-xs text-slate-400 font-medium">Loading GIITS Academic System...</p>
+        <div className="text-center space-y-1">
+          <h2 className="text-sm font-black tracking-wider uppercase text-white">
+            {settings?.collegeCode || 'GIITS'} • Faculty Daily Activity Register
+          </h2>
+          <p className="text-xs text-slate-400 font-medium">
+            Initializing Academic Monitoring System...
+          </p>
+        </div>
+        <div className="w-7 h-7 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -55,15 +147,13 @@ export const App: React.FC = () => {
     return <LoginPage />;
   }
 
-  // Render content based on user role and active tab
   const renderContent = () => {
-    // 1. Principal Role
     if (role === 'principal') {
       switch (currentTab) {
         case 'home':
           return (
             <PrincipalDashboard
-              onNavigate={(tab) => setCurrentTab(tab)}
+              onNavigate={navigate}
               onOpenReviewModal={(log) => setSelectedReviewLog(log)}
             />
           );
@@ -72,6 +162,9 @@ export const App: React.FC = () => {
         case 'monitoring':
           return (
             <InstitutionalMonitoring
+              initialDepartmentId={navOptions.departmentId}
+              initialDate={navOptions.date}
+              initialStatusFilter={navOptions.status}
               onOpenReviewModal={(log) => setSelectedReviewLog(log)}
             />
           );
@@ -96,20 +189,19 @@ export const App: React.FC = () => {
         default:
           return (
             <PrincipalDashboard
-              onNavigate={(tab) => setCurrentTab(tab)}
+              onNavigate={navigate}
               onOpenReviewModal={(log) => setSelectedReviewLog(log)}
             />
           );
       }
     }
 
-    // 2. Head of Department (HOD) Role
     if (role === 'hod') {
       switch (currentTab) {
         case 'home':
           return (
             <HodDashboard
-              onNavigate={(tab) => setCurrentTab(tab)}
+              onNavigate={navigate}
               onOpenReviewModal={(log) => setSelectedReviewLog(log)}
             />
           );
@@ -119,11 +211,13 @@ export const App: React.FC = () => {
         case 'review':
           return (
             <DailyActivityMatrix
+              initialStatusFilter={navOptions.status || (currentTab === 'review' ? 'submitted' : 'all')}
+              initialDate={navOptions.date}
               onOpenReviewModal={(log) => setSelectedReviewLog(log)}
             />
           );
         case 'my_register':
-          return <DailyRegisterForm />;
+          return <DailyRegisterForm initialPeriodNumber={navOptions.periodNumber} />;
         case 'timetables':
           return <TimetableManagement />;
         case 'substitutions':
@@ -139,19 +233,24 @@ export const App: React.FC = () => {
         default:
           return (
             <HodDashboard
-              onNavigate={(tab) => setCurrentTab(tab)}
+              onNavigate={navigate}
               onOpenReviewModal={(log) => setSelectedReviewLog(log)}
             />
           );
       }
     }
 
-    // 3. Faculty Member Role
+    // Faculty Member Role
     switch (currentTab) {
       case 'home':
-        return <FacultyDashboard onNavigate={(tab) => setCurrentTab(tab)} />;
+        return <FacultyDashboard onNavigate={navigate} />;
       case 'daily_log':
-        return <DailyRegisterForm onSuccessSubmit={() => setCurrentTab('home')} />;
+        return (
+          <DailyRegisterForm
+            initialPeriodNumber={navOptions.periodNumber}
+            onSuccessSubmit={() => navigate('home')}
+          />
+        );
       case 'timetable':
         return <FacultyTimetable />;
       case 'substitutions':
@@ -169,21 +268,23 @@ export const App: React.FC = () => {
       case 'profile':
         return <FacultyProfile />;
       default:
-        return <FacultyDashboard onNavigate={(tab) => setCurrentTab(tab)} />;
+        return <FacultyDashboard onNavigate={navigate} />;
     }
   };
 
   return (
-    <AppLayout currentTab={currentTab} onSelectTab={(tab) => setCurrentTab(tab)}>
-      {renderContent()}
+    <AppLayout currentTab={currentTab} onSelectTab={(tab) => navigate(tab)}>
+      <Suspense fallback={<PageLoader />}>{renderContent()}</Suspense>
 
-      {/* Review & Approval Modal for HODs and Principal */}
       {selectedReviewLog && (
-        <ReviewRegisterModal
-          log={selectedReviewLog}
-          onClose={() => setSelectedReviewLog(null)}
-          onSuccess={() => setSelectedReviewLog(null)}
-        />
+        <Suspense fallback={null}>
+          <ReviewRegisterModal
+            log={selectedReviewLog}
+            onClose={() => setSelectedReviewLog(null)}
+            onLogUpdated={(updated) => setSelectedReviewLog(updated)}
+            onSuccess={() => setSelectedReviewLog(null)}
+          />
+        </Suspense>
       )}
     </AppLayout>
   );
