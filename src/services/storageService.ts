@@ -23,7 +23,7 @@ import {
   syncSyllabusListForUsers,
   makeSyllabusId,
 } from '@/utils/syllabusData';
-import { db, isFirebaseConfigured } from '@/firebase/config';
+import { auth, db, isFirebaseConfigured } from '@/firebase/config';
 import {
   collection,
   doc,
@@ -32,6 +32,7 @@ import {
   setDoc,
   deleteDoc,
   updateDoc,
+  onSnapshot,
   query,
   where,
   orderBy,
@@ -92,6 +93,92 @@ function saveLocal<T>(key: string, data: T): void {
   } catch (e) {
     console.error('LocalStorage write error:', e);
   }
+}
+
+function isPlainObject(value: unknown): value is Record<string, any> {
+  if (value === null || typeof value !== 'object') return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as unknown as T;
+  }
+  if (isPlainObject(value)) {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) {
+        out[k] = stripUndefined(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
+function getRecordTimestamp(item: { updatedAt?: string; createdAt?: string }): number {
+  const ts = item.updatedAt || item.createdAt;
+  if (!ts) return 0;
+  const parsed = new Date(ts).getTime();
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function filterAndSortLeaves(
+  records: LeaveRecord[],
+  departmentId?: string,
+  facultyId?: string
+): LeaveRecord[] {
+  let list = [...records].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+  if (departmentId && departmentId !== 'all') {
+    list = list.filter((l) => l.departmentId === departmentId);
+  }
+  if (facultyId) {
+    list = list.filter((l) => l.facultyId === facultyId);
+  }
+  return list;
+}
+
+function mergeLeaveRecordLists(
+  localList: LeaveRecord[],
+  remoteList: LeaveRecord[]
+): { merged: LeaveRecord[]; toSyncToCloud: LeaveRecord[] } {
+  const remoteMap = new Map<string, LeaveRecord>();
+  for (const item of remoteList) {
+    if (item?.id) remoteMap.set(item.id, item);
+  }
+
+  const mergedMap = new Map<string, LeaveRecord>();
+  for (const item of localList) {
+    if (item?.id) mergedMap.set(item.id, item);
+  }
+
+  for (const remoteItem of remoteList) {
+    if (!remoteItem?.id) continue;
+    const localItem = mergedMap.get(remoteItem.id);
+    if (!localItem) {
+      mergedMap.set(remoteItem.id, remoteItem);
+    } else {
+      const localTs = getRecordTimestamp(localItem);
+      const remoteTs = getRecordTimestamp(remoteItem);
+      // Prefer remote on equal timestamps so cloud state is canonical
+      mergedMap.set(remoteItem.id, remoteTs >= localTs ? remoteItem : localItem);
+    }
+  }
+
+  const merged = Array.from(mergedMap.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+
+  const toSyncToCloud = merged.filter((item) => {
+    const remoteItem = remoteMap.get(item.id);
+    if (!remoteItem) return true;
+    return getRecordTimestamp(item) > getRecordTimestamp(remoteItem);
+  });
+
+  return { merged, toSyncToCloud };
 }
 
 export class StorageService {
@@ -244,7 +331,7 @@ export class StorageService {
 
     if (isFirebaseConfigured && db) {
       try {
-        await setDoc(doc(db, 'departments', dept.id), dept);
+        await setDoc(doc(db, 'departments', dept.id), stripUndefined(dept));
       } catch (e) {
         console.error('Firestore save department error:', e);
       }
@@ -363,7 +450,7 @@ export class StorageService {
 
     if (isFirebaseConfigured && db) {
       try {
-        await setDoc(doc(db, 'users', updatedUser.uid), updatedUser);
+        await setDoc(doc(db, 'users', updatedUser.uid), stripUndefined(updatedUser));
       } catch (e) {
         console.error('Firestore save user error:', e);
       }
@@ -629,7 +716,7 @@ export class StorageService {
 
     if (isFirebaseConfigured && db) {
       try {
-        await setDoc(doc(db, 'dailyLogs', updatedLog.id), updatedLog);
+        await setDoc(doc(db, 'dailyLogs', updatedLog.id), stripUndefined(updatedLog));
       } catch (e) {
         console.error('Firestore save log error:', e);
       }
@@ -775,7 +862,7 @@ export class StorageService {
 
     if (isFirebaseConfigured && db) {
       try {
-        await setDoc(doc(db, 'timetables', entry.id), entry);
+        await setDoc(doc(db, 'timetables', entry.id), stripUndefined(entry));
       } catch (e) {
         console.error('Firestore save timetable error:', e);
       }
@@ -823,24 +910,48 @@ export class StorageService {
     let list = loadLocal<LeaveRecord[]>(KEYS.LEAVES, []);
     if (isFirebaseConfigured && db) {
       try {
-        const snap = await getDocs(collection(db, 'leaves'));
-        if (!snap.empty) {
-          const remote = snap.docs.map((d) => d.data() as LeaveRecord);
-          const mergedMap = new Map<string, LeaveRecord>();
-          for (const item of list) mergedMap.set(item.id, item);
-          for (const item of remote) mergedMap.set(item.id, item);
-          list = Array.from(mergedMap.values()).sort(
-            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        const snap = await getDocs(collection(db, 'leaveRecords'));
+        const remote = snap.docs.map((d) => ({ ...(d.data() as LeaveRecord), id: d.id }));
+        const { merged, toSyncToCloud } = mergeLeaveRecordLists(list, remote);
+        list = merged;
+        saveLocal(KEYS.LEAVES, list);
+
+        // Backfill any unsynced or newer local leave/OD records to Firestore
+        if (toSyncToCloud.length > 0 && auth?.currentUser) {
+          await Promise.allSettled(
+            toSyncToCloud.map((rec) =>
+              setDoc(doc(db!, 'leaveRecords', rec.id), stripUndefined(rec), { merge: true })
+            )
           );
-          saveLocal(KEYS.LEAVES, list);
         }
       } catch (e) {
-        console.warn('Firestore leaves read fallback to local:', e);
+        console.warn('Firestore leaveRecords read fallback to local:', e);
       }
     }
-    if (departmentId && departmentId !== 'all') list = list.filter((l) => l.departmentId === departmentId);
-    if (facultyId) list = list.filter((l) => l.facultyId === facultyId);
-    return list;
+    return filterAndSortLeaves(list, departmentId, facultyId);
+  }
+
+  static subscribeLeaveRecords(
+    onUpdate: (records: LeaveRecord[]) => void,
+    departmentId?: string,
+    facultyId?: string
+  ): () => void {
+    if (!isFirebaseConfigured || !db) {
+      return () => {};
+    }
+    return onSnapshot(
+      collection(db, 'leaveRecords'),
+      (snap) => {
+        const local = loadLocal<LeaveRecord[]>(KEYS.LEAVES, []);
+        const remote = snap.docs.map((d) => ({ ...(d.data() as LeaveRecord), id: d.id }));
+        const { merged } = mergeLeaveRecordLists(local, remote);
+        saveLocal(KEYS.LEAVES, merged);
+        onUpdate(filterAndSortLeaves(merged, departmentId, facultyId));
+      },
+      (err) => {
+        console.warn('Firestore leaveRecords realtime subscription error:', err);
+      }
+    );
   }
 
   static async saveLeaveRecord(
@@ -848,13 +959,13 @@ export class StorageService {
     actingUserId: string,
     actorName: string = 'User',
     actorRole: string = 'faculty'
-  ): Promise<void> {
+  ): Promise<{ synced: boolean; error?: string }> {
     const list = loadLocal<LeaveRecord[]>(KEYS.LEAVES, []);
     const idx = list.findIndex((l) => l.id === record.id);
-    const updatedRecord: LeaveRecord = {
+    const updatedRecord: LeaveRecord = stripUndefined({
       ...record,
       updatedAt: new Date().toISOString(),
-    };
+    });
 
     if (idx >= 0) {
       list[idx] = updatedRecord;
@@ -863,11 +974,17 @@ export class StorageService {
     }
     saveLocal(KEYS.LEAVES, list);
 
+    let synced = !isFirebaseConfigured || !db;
+    let syncError: string | undefined;
+
     if (isFirebaseConfigured && db) {
       try {
-        await setDoc(doc(db, 'leaves', record.id), updatedRecord, { merge: true });
-      } catch (e) {
-        console.warn('Firestore leave save fallback to local:', e);
+        await setDoc(doc(db, 'leaveRecords', updatedRecord.id), updatedRecord, { merge: true });
+        synced = true;
+      } catch (e: any) {
+        synced = false;
+        syncError = e?.message || 'Cloud sync failed';
+        console.error('Firestore leaveRecords save error:', e);
       }
     }
 
@@ -888,6 +1005,8 @@ export class StorageService {
       affectedRecordId: record.id,
       updatedValue: `${record.facultyName} - ${record.leaveType} (${record.startDate}) [${record.approvalStatus}]`,
     });
+
+    return { synced, error: syncError };
   }
 
   // --- Audit Trail ---
@@ -920,7 +1039,7 @@ export class StorageService {
 
     if (isFirebaseConfigured && db) {
       try {
-        await setDoc(doc(db, 'auditLogs', newLog.id), newLog);
+        await setDoc(doc(db, 'auditLogs', newLog.id), stripUndefined(newLog));
       } catch (e) {
         console.error('Firestore audit log write error:', e);
       }
@@ -962,7 +1081,7 @@ export class StorageService {
 
     if (isFirebaseConfigured && db) {
       try {
-        await setDoc(doc(db, 'substitutions', sub.id), sub, { merge: true });
+        await setDoc(doc(db, 'substitutions', sub.id), stripUndefined(sub), { merge: true });
       } catch (e) {
         console.warn('Firestore substitution save fallback to local:', e);
       }

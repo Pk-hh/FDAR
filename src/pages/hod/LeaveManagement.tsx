@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCollege } from '@/contexts/CollegeContext';
 import { useToast } from '@/components/ToastProvider';
@@ -175,23 +175,40 @@ export const LeaveManagement: React.FC = () => {
     }
   };
 
-  const loadLeaves = async () => {
-    if (isFaculty && currentUser) {
-      const all = await StorageService.getLeaveRecords(currentUser.departmentId, currentUser.uid);
-      setLeaves(all);
-    } else if (isHod && currentUser) {
-      const all = await StorageService.getLeaveRecords(currentUser.departmentId);
-      setLeaves(all);
-    } else if (isPrincipal) {
-      const dept = selectedDeptId === 'all' ? undefined : selectedDeptId;
-      const all = await StorageService.getLeaveRecords(dept);
-      setLeaves(all);
-    }
-  };
+  const scopeDeptId = isFaculty
+    ? undefined
+    : isHod
+    ? currentUser?.departmentId
+    : selectedDeptId === 'all'
+    ? undefined
+    : selectedDeptId;
+  const scopeFacultyId = isFaculty ? currentUser?.uid : undefined;
+
+  const loadLeaves = useCallback(async () => {
+    if (!currentUser) return;
+    const all = await StorageService.getLeaveRecords(scopeDeptId, scopeFacultyId);
+    setLeaves(all);
+  }, [currentUser, scopeDeptId, scopeFacultyId]);
 
   useEffect(() => {
+    if (!currentUser) return;
     loadLeaves();
-  }, [selectedDeptId, currentUser?.uid, isPrincipal, isHod, isFaculty]);
+    const unsubscribe = StorageService.subscribeLeaveRecords(
+      (records) => setLeaves(records),
+      scopeDeptId,
+      scopeFacultyId
+    );
+    const handleSyncTrigger = () => {
+      loadLeaves();
+    };
+    window.addEventListener('focus', handleSyncTrigger);
+    window.addEventListener('online', handleSyncTrigger);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', handleSyncTrigger);
+      window.removeEventListener('online', handleSyncTrigger);
+    };
+  }, [currentUser?.uid, scopeDeptId, scopeFacultyId, loadLeaves]);
 
   // Clear bulk selection on filter changes
   useEffect(() => {
@@ -283,7 +300,7 @@ export const LeaveManagement: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      await StorageService.saveLeaveRecord(
+      const saveResult = await StorageService.saveLeaveRecord(
         record,
         currentUser.uid,
         currentUser.fullName,
@@ -296,13 +313,19 @@ export const LeaveManagement: React.FC = () => {
       setFormPermissionTimeSlot('');
       await loadLeaves();
       await refreshAll();
-      toast.success(
-        initialStatus === 'approved'
-          ? 'Leave sanctioned and Leave Card issued!'
-          : initialStatus === 'pending_principal'
-          ? 'Leave forwarded to Principal for sanction.'
-          : 'Leave application submitted for HOD review.'
-      );
+      if (!saveResult.synced) {
+        toast.warning(
+          `Saved on this device, but cloud sync failed (${saveResult.error || 'check connection or sign in again'}).`
+        );
+      } else {
+        toast.success(
+          initialStatus === 'approved'
+            ? 'Leave sanctioned and Leave Card issued!'
+            : initialStatus === 'pending_principal'
+            ? 'Leave forwarded to Principal for sanction.'
+            : 'Leave application submitted for HOD review.'
+        );
+      }
     } catch (err: any) {
       toast.error('Failed to save leave record: ' + err.message);
     } finally {
@@ -372,7 +395,7 @@ export const LeaveManagement: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      await StorageService.saveLeaveRecord(
+      const saveResult = await StorageService.saveLeaveRecord(
         updated,
         currentUser.uid,
         currentUser.fullName,
@@ -382,13 +405,19 @@ export const LeaveManagement: React.FC = () => {
       setActionRemarks('');
       await loadLeaves();
       await refreshAll();
-      toast.success(
-        actionModal.type === 'principal_approve'
-          ? `Sanctioned ${updated.facultyName}'s ${updated.leaveType}.`
-          : actionModal.type === 'hod_recommend'
-          ? `Forwarded ${updated.facultyName}'s request to Principal.`
-          : 'Leave request rejected.'
-      );
+      if (!saveResult.synced) {
+        toast.warning(
+          `Updated on this device, but cloud sync failed (${saveResult.error || 'check connection or sign in again'}).`
+        );
+      } else {
+        toast.success(
+          actionModal.type === 'principal_approve'
+            ? `Sanctioned ${updated.facultyName}'s ${updated.leaveType}.`
+            : actionModal.type === 'hod_recommend'
+            ? `Forwarded ${updated.facultyName}'s request to Principal.`
+            : 'Leave request rejected.'
+        );
+      }
     } catch (err: any) {
       toast.error('Action failed: ' + err.message);
     } finally {
@@ -445,6 +474,8 @@ export const LeaveManagement: React.FC = () => {
     setIsBulkActing(true);
     try {
       const now = new Date().toISOString();
+      let failedSyncCount = 0;
+      let lastSyncError: string | undefined;
       for (const id of selectedIds) {
         const target = leaves.find((l) => l.id === id);
         if (!target) continue;
@@ -471,22 +502,32 @@ export const LeaveManagement: React.FC = () => {
               leaveCardNo: makeCardNo(target.id.slice(-6)),
               cardGeneratedAt: now,
             };
-        await StorageService.saveLeaveRecord(
+        const res = await StorageService.saveLeaveRecord(
           updated,
           currentUser.uid,
           currentUser.fullName,
           currentUser.role
         );
+        if (!res.synced) {
+          failedSyncCount++;
+          lastSyncError = res.error;
+        }
       }
       const cnt = selectedIds.length;
       setSelectedIds([]);
       await loadLeaves();
       await refreshAll();
-      toast.success(
-        isHod
-          ? `Forwarded ${cnt} leave request(s) to Principal.`
-          : `Sanctioned ${cnt} leave request(s) and issued Leave Cards.`
-      );
+      if (failedSyncCount > 0) {
+        toast.warning(
+          `Updated ${cnt} record(s) locally, but ${failedSyncCount} failed to sync to cloud (${lastSyncError || 'check connection or sign in again'}).`
+        );
+      } else {
+        toast.success(
+          isHod
+            ? `Forwarded ${cnt} leave request(s) to Principal.`
+            : `Sanctioned ${cnt} leave request(s) and issued Leave Cards.`
+        );
+      }
     } catch (err: any) {
       toast.error('Bulk action failed: ' + err.message);
     } finally {
